@@ -1,270 +1,409 @@
-# SPECXY SMP
+# SPECXYMC — STORE DEVELOPER FOLDER STRUCTURE & DEVELOPMENT GUIDELINES
 
-<p align="center">
-  <strong>A Unified Minecraft Community Ecosystem</strong>
-</p>
+Hey! We are building the Store application for the SPECXYMC Minecraft server as part of a shared monorepo.
 
-<p align="center">
-  A centralized platform for the SPECXY SMP Minecraft community, supporting Java Edition and Bedrock Edition players.
-</p>
+**Your responsibility:** Develop the complete Store frontend inside `apps/store/`.
 
-<p align="center">
-  <img src="https://img.shields.io/badge/Project-SPECXY%20SMP-blueviolet" alt="Project"/>
-  <img src="https://img.shields.io/badge/Status-In%20Development-orange" alt="Status"/>
-  <img src="https://img.shields.io/badge/Architecture-Monorepo-blue" alt="Architecture"/>
-  <img src="https://img.shields.io/badge/License-Proprietary-red" alt="License"/>
-</p>
+Follow the folder structure and naming conventions below. Do not create a separate repository. Do not modify other developers' applications or the central backend without coordination.
 
----
+## 1. Technology Stack
 
-## About
-
-**SPECXY SMP** is a centralized web ecosystem designed to manage and support a Minecraft multiplayer community.
-
-The project brings multiple services together under the `specxy.net` domain, providing players, staff members and administrators with a unified experience.
-
-The platform is designed to support both Minecraft Java Edition and Bedrock Edition players.
-
-### Project Goals
-
-- Build a unified platform for the SPECXY SMP community.
-- Support Java and Bedrock Edition players.
-- Provide centralized player and staff management.
-- Create a secure administrative dashboard.
-- Implement a complete player support and ticketing system.
-- Integrate the Minecraft server with the web ecosystem.
-- Maintain a scalable and maintainable codebase.
-- Support independent development and deployment of applications.
-
----
-
-## Platform Applications
-
-| Application | Domain | Description |
-|---|---|---|
-| Home | `specxy.net` | Main community website |
-| Store | `store.specxy.net` | Ranks, packages and purchases |
-| Admin | `admin.specxy.net` | Administrative dashboard |
-| Support | `support.specxy.net` | Player support and ticket management |
-| Staff | `staff.specxy.net` | Public staff profiles and contributions |
-| API | `api.specxy.net` | Centralized backend API |
-
-Additional services, including maps, server status, logs and community resources, may be introduced in future development phases.
-
----
-
-## Technology Stack
-
-### Frontend
-- TypeScript
-- React
+- React.js
 - Vite
-- Tailwind CSS
-
-### Backend
-- Node.js
-- Express.js
 - TypeScript
-- Socket.IO
+- Tailwind CSS
+- React Router DOM
+- Axios (API requests)
+- Zustand or Context API (state management)
+- React Hook Form (forms)
+- Zod (validation)
+- Lucide React (icons)
 
-### Database
-- MongoDB
-
-### Infrastructure
-- Debian Linux
-- Docker
-- Docker Compose
-- Caddy
-- Cloudflare Tunnel
-
-### Minecraft Integration
-- Java
-- Paper API
-- GeyserMC
-- Floodgate
-- Minecraft server integration APIs
-
-Technology choices may evolve as the project develops.
-
----
-
-## Repository Architecture
-
-This repository follows a monorepo architecture.
+## 2. Complete Store Folder Structure
 
 ```text
 specxymc/
 │
 ├── apps/
-│   ├── home/                 # Main community website
-│   ├── store/                # Store application
-│   ├── admin/                # Administrative dashboard
-│   ├── support/              # Player support portal
-│   └── staff/                # Public staff profiles
+│   │
+│   └── store/
+│       │
+│       ├── public/
+│       │   ├── images/
+│       │   │   ├── logo.png
+│       │   │   ├── banners/
+│       │   │   ├── ranks/
+│       │   │   ├── crates/
+│       │   │   ├── cosmetics/
+│       │   │   └── products/
+│       │   │
+│       │   ├── icons/
+│       │   ├── favicon.ico
+│       │   └── manifest.json
+│       │
+│       ├── src/
+│       │   │
+│       │   ├── assets/
+│       │   │   ├── images/
+│       │   │   ├── icons/
+│       │   │   └── fonts/
+│       │   │
+│       │   ├── components/
+│       │   │   ├── common/
+│       │   │   │   ├── Button.tsx
+│       │   │   │   ├── Input.tsx
+│       │   │   │   ├── Modal.tsx
+│       │   │   │   ├── Loader.tsx
+│       │   │   │   ├── Skeleton.tsx
+│       │   │   │   ├── Tooltip.tsx
+│       │   │   │   └── ErrorMessage.tsx
+│       │   │   │
+│       │   │   ├── layout/
+│       │   │   │   ├── Navbar.tsx
+│       │   │   │   ├── Footer.tsx
+│       │   │   │   ├── Sidebar.tsx
+│       │   │   │   ├── MobileMenu.tsx
+│       │   │   │   └── StoreLayout.tsx
+│       │   │   │
+│       │   │   ├── product/
+│       │   │   │   ├── ProductCard.tsx
+│       │   │   │   ├── ProductGrid.tsx
+│       │   │   │   ├── ProductDetails.tsx
+│       │   │   │   ├── ProductFilters.tsx
+│       │   │   │   └── ProductSearch.tsx
+│       │   │   │
+│       │   │   ├── cart/
+│       │   │   │   ├── CartItem.tsx
+│       │   │   │   ├── CartSummary.tsx
+│       │   │   │   └── CartDrawer.tsx
+│       │   │   │
+│       │   │   └── payment/
+│       │       ├── PaymentMethod.tsx
+│       │       ├── PaymentStatus.tsx
+│       │       └── CheckoutSummary.tsx
+│       │
+│       ├── features/
+│       │   ├── auth/
+│       │   │   ├── LoginForm.tsx
+│       │   │   ├── RegisterForm.tsx
+│       │   │   └── auth.service.ts
+│       │   │
+│       │   ├── products/
+│       │   │   ├── product.service.ts
+│       │   │   ├── product.types.ts
+│       │   │   └── product.utils.ts
+│       │   │
+│       │   ├── cart/
+│       │   │   ├── cart.store.ts
+│       │   │   ├── cart.service.ts
+│       │   │   └── cart.types.ts
+│       │   │
+│       │   ├── checkout/
+│       │   │   ├── CheckoutForm.tsx
+│       │   │   ├── checkout.service.ts
+│       │   │   └── checkout.types.ts
+│       │   │
+│       │   ├── orders/
+│       │   │   ├── OrderCard.tsx
+│       │   │   ├── OrderDetails.tsx
+│       │   │   ├── order.service.ts
+│       │   │   └── order.types.ts
+│       │   │
+│       │   └── minecraft/
+│       │       ├── MinecraftUsername.tsx
+│       │       ├── MinecraftUUID.tsx
+│       │       └── minecraft.service.ts
+│       │
+│       ├── pages/
+│       │   ├── HomePage.tsx
+│       │   ├── StorePage.tsx
+│       │   ├── ProductPage.tsx
+│       │   ├── CartPage.tsx
+│       │   ├── CheckoutPage.tsx
+│       │   ├── OrderSuccessPage.tsx
+│       │   ├── OrderFailedPage.tsx
+│       │   ├── MyOrdersPage.tsx
+│       │   ├── OrderDetailsPage.tsx
+│       │   ├── LoginPage.tsx
+│       │   ├── RegisterPage.tsx
+│       │   ├── ProfilePage.tsx
+│       │   ├── TermsPage.tsx
+│       │   ├── PrivacyPage.tsx
+│       │   └── NotFoundPage.tsx
+│       │
+│       ├── routes/
+│       │   ├── AppRouter.tsx
+│       │   ├── ProtectedRoute.tsx
+│       │   └── routePaths.ts
+│       │
+│       ├── hooks/
+│       │   ├── useAuth.ts
+│       │   ├── useCart.ts
+│       │   ├── useProducts.ts
+│       │   └── useDebounce.ts
+│       │
+│       ├── services/
+│       │   ├── api.ts
+│       │   ├── auth.api.ts
+│       │   ├── product.api.ts
+│       │   ├── order.api.ts
+│       │   └── payment.api.ts
+│       │
+│       ├── store/
+│       │   ├── authStore.ts
+│       │   ├── cartStore.ts
+│       │   └── uiStore.ts
+│       │
+│       ├── types/
+│       │   ├── user.types.ts
+│       │   ├── product.types.ts
+│       │   ├── order.types.ts
+│       │   ├── payment.types.ts
+│       │   └── api.types.ts
+│       │
+│       ├── utils/
+│       │   ├── formatPrice.ts
+│       │   ├── formatDate.ts
+│       │   ├── validators.ts
+│       │   └── constants.ts
+│       │
+│       ├── styles/
+│       │   ├── globals.css
+│       │   └── animations.css
+│       │
+│       ├── App.tsx
+│       ├── main.tsx
+│       ├── vite-env.d.ts
+│       ├── index.html
+│       ├── package.json
+│       ├── tsconfig.json
+│       ├── tsconfig.app.json
+│       ├── vite.config.ts
+│       ├── postcss.config.js
+│       ├── eslint.config.js
+│       └── .env.example
 │
 ├── backend/
-│   └── src/
-│       ├── modules/          # Business logic modules
-│       ├── routes/           # API routes
-│       ├── middleware/       # Authentication and authorization
-│       ├── services/         # Shared backend services
-│       └── server.ts         # Backend entry point
+│   └── (Central API — maintained separately)
 │
 ├── packages/
-│   ├── ui/                   # Shared UI components
-│   ├── auth/                 # Shared authentication utilities
-│   ├── shared/               # Shared utilities
-│   └── types/                # Shared TypeScript types
+│   └── (Shared components, types and utilities)
 │
-├── infrastructure/
-│   ├── docker/               # Docker configurations
-│   ├── caddy/                # Reverse proxy configuration
-│   ├── cloudflare/           # Cloudflare configuration
-│   └── scripts/              # Deployment and maintenance scripts
-│
-├── database/
-│   └── backups/              # Database backup documentation/scripts
-│
-├── .github/
-│   ├── CODEOWNERS            # Code ownership rules
-│   └── PULL_REQUEST_TEMPLATE.md
-│
-├── docker-compose.yml
-├── package.json
-├── .gitignore
 └── README.md
 ```
 
----
+## 3. Folder and File Descriptions
 
-## Development Workflow
+### A. `public/`
+Contains static files that can be accessed directly by the browser.
 
-We follow a feature-branch workflow to maintain code quality and protect production code.
+- `images/`: Store banners, Minecraft ranks, crates, cosmetics and product images.
+- `icons/`: Static icons.
+- `favicon.ico`: Store website favicon.
+- `manifest.json`: PWA metadata if PWA support is implemented.
 
-### Main Branches
+### B. `src/assets/`
+Contains assets imported directly into React components.
 
-| Branch | Purpose |
-|---|---|
-| `main` | Production-ready code |
-| `develop` | Integrated development branch |
+- `images/`: Imported images.
+- `icons/`: SVG or other icon assets.
+- `fonts/`: Custom fonts.
 
-### Feature Branch Naming
+### C. `src/components/`
+Contains reusable UI components.
 
-Use descriptive branch names:
+- `common/`: Buttons, inputs, modals, loaders and reusable UI elements.
+- `layout/`: Navbar, footer, sidebar and main store layout.
+- `product/`: Product cards, product grids, filters and product details.
+- `cart/`: Cart item, cart summary and cart drawer.
+- `payment/`: Payment method selection, payment status and checkout summary.
+
+### D. `src/features/`
+Contains business logic grouped by feature.
+
+- `auth/`: Login, registration and authentication-related logic.
+- `products/`: Product fetching, product types and product utilities.
+- `cart/`: Cart state and cart-related operations.
+- `checkout/`: Checkout form and checkout API logic.
+- `orders/`: Order history, order details and order services.
+- `minecraft/`: Minecraft username and UUID validation/integration.
+
+### E. `src/pages/`
+Each file represents a complete website page.
+
+- `HomePage.tsx`: Store landing page.
+- `StorePage.tsx`: Main product listing.
+- `ProductPage.tsx`: Individual product details.
+- `CartPage.tsx`: Shopping cart.
+- `CheckoutPage.tsx`: Checkout process.
+- `OrderSuccessPage.tsx`: Successful order page.
+- `OrderFailedPage.tsx`: Failed payment page.
+- `MyOrdersPage.tsx`: User order history.
+- `OrderDetailsPage.tsx`: Individual order information.
+- `LoginPage.tsx` and `RegisterPage.tsx`: Authentication pages.
+- `ProfilePage.tsx`: User profile.
+- `TermsPage.tsx` and `PrivacyPage.tsx`: Legal information.
+- `NotFoundPage.tsx`: 404 page.
+
+### F. `src/routes/`
+Contains application routing.
+
+- `AppRouter.tsx`: All frontend routes.
+- `ProtectedRoute.tsx`: Restricts pages that require authentication.
+- `routePaths.ts`: Central route definitions.
+
+### G. `src/hooks/`
+Contains reusable React hooks.
+
+- `useAuth.ts`: Authentication state.
+- `useCart.ts`: Cart operations.
+- `useProducts.ts`: Product data.
+- `useDebounce.ts`: Search input optimization.
+
+### H. `src/services/`
+Contains API communication logic.
+
+- `api.ts`: Central Axios instance and API configuration.
+- `auth.api.ts`: Authentication API requests.
+- `product.api.ts`: Product API requests.
+- `order.api.ts`: Order API requests.
+- `payment.api.ts`: Payment API requests.
+
+### I. `src/store/`
+Contains global frontend state.
+
+- `authStore.ts`: User authentication state.
+- `cartStore.ts`: Shopping cart state.
+- `uiStore.ts`: UI state such as modals and drawers.
+
+### J. `src/types/`
+Contains TypeScript interfaces and types.
+
+- `user.types.ts`: User data types.
+- `product.types.ts`: Product data types.
+- `order.types.ts`: Order data types.
+- `payment.types.ts`: Payment data types.
+- `api.types.ts`: API response types.
+
+### K. `src/utils/`
+Contains helper functions.
+
+- `formatPrice.ts`: Currency formatting.
+- `formatDate.ts`: Date formatting.
+- `validators.ts`: Input validation helpers.
+- `constants.ts`: Store constants.
+
+### L. `src/styles/`
+Contains global styling and animations.
+
+- `globals.css`: Global styles and Tailwind directives.
+- `animations.css`: Reusable animations.
+
+## 4. Required Store Features
+
+The Store should be designed as a complete Minecraft server web store.
+
+**Core features:**
+
+1. Modern responsive landing page.
+2. Minecraft Java and Bedrock support information.
+3. Minecraft username entry and validation.
+4. Product categories:
+   - Ranks
+   - Crates
+   - Keys
+   - Cosmetics
+   - Bundles
+   - Special Offers
+5. Product listing and product details.
+6. Search, filtering and sorting.
+7. Shopping cart.
+8. User registration and login.
+9. User profile.
+10. Order history and order details.
+11. Secure checkout.
+12. Razorpay payment integration through the central backend.
+13. Payment success and failure handling.
+14. Mobile-friendly design.
+15. Loading, empty and error states.
+16. Clear terms, privacy and refund information.
+
+## 5. API and Backend Integration Rules
+
+The Store frontend must communicate with the central backend.
+
+**Backend base URL:**
+
+```env
+VITE_API_URL=https://api.specxy.net/api
+```
+
+Use `.env.example` to document environment variables. Never commit real API keys, secrets, passwords or private credentials.
+
+Important:
+
+- Do not create another independent backend for the Store.
+- Do not connect directly to MongoDB from the frontend.
+- Do not put Razorpay secret keys in frontend code.
+- Payment creation and payment verification must happen on the backend.
+- Product prices and order totals must be validated by the backend.
+- Never trust the price or payment status supplied by the browser.
+- Coordinate API endpoints and data formats with the backend developer.
+
+## 6. Coding and Git Rules
+
+Work only inside:
 
 ```text
-feature/admin
-feature/support
-feature/home
+apps/store/
+```
+
+Branch naming:
+
+```text
 feature/store
-feature/staff
-
-fix/authentication
-fix/payment-verification
-
-docs/readme
-refactor/backend-api
 ```
 
-### Contribution Workflow
+Use meaningful component and file names.
 
-1. Create or switch to an appropriate feature branch.
-2. Implement your changes.
-3. Test your changes locally.
-4. Commit with a meaningful commit message.
-5. Push your feature branch.
-6. Open a Pull Request targeting `develop`.
-7. Get the required review and approval.
-8. Merge only after all required checks pass.
+Use TypeScript instead of plain JavaScript.
 
-Changes intended for production will be promoted from `develop` to `main` through a Pull Request.
+Keep components reusable and avoid putting the entire application inside `App.tsx`.
 
-**Direct pushes to `main` are not permitted.**
+Before committing:
 
----
+```bash
+npm run build
+git status
+```
 
-## Commit Message Convention
-
-Use clear and consistent commit messages.
-
-Examples:
+Commit message examples:
 
 ```text
-feat(admin): add dashboard layout
-feat(support): implement ticket creation
-fix(auth): resolve login validation issue
-fix(store): correct payment verification
-docs: update project documentation
-refactor(api): reorganize backend modules
-chore: update dependencies
+feat(store): add product listing
+feat(store): implement shopping cart
+feat(store): add checkout page
+fix(store): resolve cart calculation issue
+style(store): improve responsive layout
 ```
 
----
+Push your changes to your assigned branch and create a Pull Request. Do not push directly to `main`.
 
-## Security Guidelines
+## 7. Important Team Rules
 
-- Never commit `.env` files or secrets.
-- Never expose database credentials or API keys.
-- All administrative operations must be authorized by the backend.
-- Implement role-based access control.
-- Protect sensitive administrative actions with audit logs.
-- Validate all user input on the server.
-- Keep production database access private.
-- Use secure authentication and session management.
+1. This is a shared monorepo. Do not create a separate Store repository.
+2. Do not modify `apps/home`, `apps/admin` or `apps/support`.
+3. Do not modify the central `backend/` without discussing it with the backend developer.
+4. Do not change root configuration files without approval.
+5. Reuse shared packages from `packages/` when available.
+6. Coordinate API requirements with the backend developer.
+7. Keep your branch updated with the integration branch.
+8. All code must go through Pull Request review.
+9. Do not commit `.env` files or credentials.
+10. Keep the Store compatible with the shared SPECXYMC authentication and API architecture.
 
-Report security vulnerabilities privately to the project owner instead of publishing exploit details.
+**Final goal:** Build a professional, secure, responsive and fully functional Minecraft Store at:
 
----
+https://store.specxy.net
 
-## Deployment
-
-The initial deployment target is a self-hosted Debian Linux server.
-
-Planned infrastructure:
-
-- Docker-based application deployment.
-- Centralized backend API.
-- MongoDB database.
-- Caddy reverse proxy.
-- Cloudflare Tunnel for public web access.
-- Automated backups and service monitoring.
-
-Production deployment instructions will be documented as infrastructure is implemented.
-
----
-
-## Team Collaboration
-
-All contributors are expected to:
-
-- Follow the repository structure.
-- Work through feature branches.
-- Avoid modifying another application's code without coordination.
-- Keep shared packages backward-compatible.
-- Write meaningful commit messages.
-- Test changes before opening Pull Requests.
-- Never push directly to protected production branches.
-
-All contributions are subject to repository review policies.
-
----
-
-## Project Status
-
-**Current Stage:** Initial Repository Setup
-
-The project is under active development. Applications, backend services and infrastructure will be implemented incrementally.
-
----
-
-## Ownership
-
-**Project:** SPECXY SMP  
-**Repository:** [souviksaha7/specxymc](https://github.com/souviksaha7/specxymc)  
-**Domain:** [specxy.net](https://specxy.net)
-
----
-
-<p align="center">
-  <strong>SPECXY SMP — Build. Connect. Play.</strong>
-</p>
+Follow this structure as the starting architecture. You may add new files or subfolders when required, but maintain the same organization and coordinate major structural changes with the project owner.
