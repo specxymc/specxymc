@@ -54,6 +54,7 @@ public final class SpecxyBridgePlugin extends JavaPlugin implements Listener {
             return;
         }
         startedAt = System.currentTimeMillis();
+        maintenance.set(getConfig().getBoolean("maintenance-enabled", false));
         Bukkit.getPluginManager().registerEvents(this, this);
         sendEvent("start", "SpecxyBridge connected.");
         long interval = Math.max(10, getConfig().getLong("poll-interval-seconds", 15));
@@ -66,7 +67,7 @@ public final class SpecxyBridgePlugin extends JavaPlugin implements Listener {
     @Override
     public void onDisable() {
         if (apiOrigin != null && token != null && token.length() >= 32) {
-            sendEvent("stop", "SpecxyBridge stopped.");
+            sendEventSync("stop", "SpecxyBridge stopped.");
         }
     }
 
@@ -179,7 +180,10 @@ public final class SpecxyBridgePlugin extends JavaPlugin implements Listener {
                 yield "Broadcast sent.";
             }
             case "maintenance" -> {
-                maintenance.set(args.get("enabled").getAsBoolean());
+                boolean enabled = args.get("enabled").getAsBoolean();
+                maintenance.set(enabled);
+                getConfig().set("maintenance-enabled", enabled);
+                saveConfig();
                 yield "Maintenance state updated.";
             }
             case "warn", "mute", "kick", "tempban", "permban", "unban" -> executePlayerAction(kind, args);
@@ -275,5 +279,20 @@ public final class SpecxyBridgePlugin extends JavaPlugin implements Listener {
         body.addProperty("type", type);
         body.addProperty("message", message);
         post("events", body, ignored -> { });
+    }
+
+    private void sendEventSync(String type, String message) {
+        try {
+            JsonObject body = new JsonObject();
+            body.addProperty("type", type);
+            body.addProperty("message", message);
+            HttpRequest req = request("events")
+                    .timeout(Duration.ofSeconds(2))
+                    .POST(HttpRequest.BodyPublishers.ofString(body.toString()))
+                    .build();
+            http.send(req, HttpResponse.BodyHandlers.discarding());
+        } catch (Exception error) {
+            getLogger().warning("Shutdown event could not be delivered (" + error.getClass().getSimpleName() + ").");
+        }
     }
 }

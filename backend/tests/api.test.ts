@@ -397,4 +397,126 @@ describe('central API contract and security', () => {
     expect(JSON.stringify(logs)).not.toContain(owner.token);
     expect(mongoose.connection.readyState).toBe(1);
   });
+
+  it('sends a password-changed email (not Account Approved) after reset and gives Owner fallback permissions', async () => {
+    const owner = await createUser();
+    await models.RoleMatrix.deleteMany({});
+    const me = await request(app).get('/api/auth/me').set('Cookie', owner.cookie);
+    expect(me.status).toBe(200);
+    expect(me.body.permissions).toEqual(initialMatrix.Owner);
+
+    const resetToken = newToken();
+    await models.ResetGrant.create({
+      userId: owner.user._id, tokenHash: hash(resetToken), expiresAt: new Date(Date.now() + 60_000), consumedAt: null,
+    });
+    const resetRes = await request(app).post('/api/auth/reset-password').set(requested).send({
+      resetToken, password: 'NewStrongPassword9',
+    });
+    expect(resetRes.status).toBe(204);
+    const mail = await models.EmailOutbox.findOne({ templateName: 'Password Changed' }).lean();
+    expect(mail).toBeTruthy();
+    const payload = JSON.parse(unseal(String(mail?.sealedPayload))) as { subjectOverride?: string; bodyOverride?: string };
+    expect(payload.subjectOverride).toContain('password was changed');
+    expect(payload.bodyOverride).toContain('{{message}}');
+  });
+
+  it('maps punishment created dates, logs unbans as Logged, and maps nested staff contribution ids', async () => {
+    const owner = await createUser();
+    const player = await models.Player.create({
+      uuid: randomUUID(), username: 'UnbanMe', usernameKey: 'unbanme', realm: 'Earth',
+      online: true, lastSeen: new Date(),
+    });
+    await request(app).post(`/api/admin/players/${String(player.uuid)}/punishments`)
+      .set('Cookie', owner.cookie).set(requested)
+      .send({ action: 'Perm Ban', hours: 0, reason: 'Test ban' }).expect(204);
+    await request(app).post(`/api/admin/players/${String(player.uuid)}/punishments`)
+      .set('Cookie', owner.cookie).set(requested)
+      .send({ action: 'Unban', hours: 0, reason: 'Appeal accepted' }).expect(204);
+
+    const list = await request(app).get('/api/admin/punishments').set('Cookie', owner.cookie);
+    expect(list.status).toBe(200);
+    const unbanRow = list.body.find((r: { action: string }) => r.action === 'Unban');
+    expect(unbanRow.status).toBe('Logged');
+    expect(typeof unbanRow.created).toBe('string');
+    const detail = await request(app).get(`/api/admin/players/${String(player.uuid)}`).set('Cookie', owner.cookie);
+    expect(detail.status).toBe(200);
+    expect(typeof detail.body.history[0].created).toBe('string');
+
+    const staffRes = await request(app).post('/api/admin/staff').set('Cookie', owner.cookie).set(requested).send({
+      name: 'Ada Roy', username: 'AdaRoy', role: 'Builder', joined: '2026-01-10', bio: 'Builds', socials: '', active: true,
+    });
+    expect(staffRes.status).toBe(201);
+    const contribRes = await request(app).post(`/api/admin/staff/${String(staffRes.body.id)}/contributions`)
+      .set('Cookie', owner.cookie).set(requested).send({ category: 'Builds', description: 'Spawn', date: '2026-02-01' });
+    expect(contribRes.status).toBe(201);
+    const staffList = await request(app).get('/api/admin/staff').set('Cookie', owner.cookie);
+    expect(staffList.body[0].contributions[0].id).toBe(contribRes.body.id);
+    expect(staffList.body[0].contributions[0]._id).toBeUndefined();
+  });
+
+  it('serves dashboard without players permission, counts only Open tickets, and sums monthly revenue', async () => {
+    const owner = await createUser();
+    const customMatrix = structuredClone(initialMatrix);
+    customMatrix.Helper = ['support', 'servers'];
+    await models.RoleMatrix.updateOne({ key: 'current' }, { $set: { matrix: customMatrix } });
+    const helper = await createUser('Helper', 'limited@specxy.test');
+
+    await models.Ticket.create([
+      { username: 'A', email: 'a@specxy.test', subject: 'Open 1', category: 'Store', priority: 'High', status: 'Open', assignee: 'Unassigned', messages: [] },
+      { username: 'B', email: 'b@specxy.test', subject: 'Closed 1', category: 'Store', priority: 'Low', status: 'Closed', assignee: 'Unassigned', messages: [] },
+      { username: 'C', email: 'c@specxy.test', subject: 'Waiting 1', category: 'Store', priority: 'Low', status: 'Waiting', assignee: 'Unassigned', messages: [] },
+    ]);
+    const helperDash = await request(app).get('/api/admin/dashboard').set('Cookie', helper.cookie);
+    expect(helperDash.status).toBe(200);
+    expect(helperDash.body.tickets).toBe(1);
+    expect(helperDash.body.revenue).toBeNull();
+
+    const now = new Date();
+    const twentyDaysAgoInSameMonth = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1));
+    await models.Order.create([
+      { username: 'A', product: 'VIP', totalPaise: 50000, created: twentyDaysAgoInSameMonth, payment: 'Verified', paymentId: 'pay_m1', delivery: 'Delivered', refund: 'None', deliveries: 1 },
+      { username: 'B', product: 'VIP', totalPaise: 25000, created: now, payment: 'Verified', paymentId: 'pay_m2', delivery: 'Delivered', refund: 'Refunded', deliveries: 1 },
+    ]);
+    const ownerDash = await request(app).get('/api/admin/dashboard').set('Cookie', owner.cookie);
+    expect(ownerDash.body.revenue).toBe(500);
+  });
+
+  it('marks disconnected players Offline on heartbeat and recovers stale redeliver/maintenance leases', async () => {
+    const owner = await createUser();
+    const realmToken = newToken();
+    const realm = await models.Realm.create({
+      name: 'Survival', version: '1.21.4', capacity: 100, players: 1, status: 'Online',
+      bridgeTokenHash: hash(realmToken),
+      maintenanceOp: 'stale-op',
+      maintenanceOpAt: new Date(Date.now() - 10 * 60_000),
+    });
+    const playerUuid = randomUUID();
+    await models.Player.create({
+      uuid: playerUuid, username: 'LeavesSoon', usernameKey: 'leavessoon',
+      realm: 'Survival', online: true, lastSeen: new Date(),
+    });
+    await request(app).post('/api/bridge/v1/heartbeat')
+      .set('Authorization', `Bearer ${realmToken}`)
+      .send({ version: '1.21.4', players: [], playerCount: 0, capacity: 100, tps: 20, cpu: 10, ram: 30, uptime: '1h', status: 'Online' })
+      .expect(204);
+    const offlinePlayer = await models.Player.findOne({ uuid: playerUuid }).lean();
+    expect(offlinePlayer?.online).toBe(false);
+    expect(offlinePlayer?.realm).toBe('Offline');
+
+    await request(app).post(`/api/admin/servers/${String(realm._id)}/maintenance`)
+      .set('Cookie', owner.cookie).set(requested).send({ message: 'Restart' }).expect(204);
+
+    const product = await models.Product.create({
+      title: 'Renamed Rank', category: 'Ranks', pricePaise: 10000, discount: 0,
+      commands: 'rewards grant {player} rank', perks: 'Perks', active: true,
+    });
+    const order = await models.Order.create({
+      username: 'LeavesSoon', product: 'Old Title', productId: product._id, realmId: realm._id,
+      totalPaise: 10000, created: new Date(), payment: 'Verified', paymentId: 'pay_stale',
+      delivery: 'Failed', refund: 'None', deliveries: 1,
+      deliveryLease: 'stale-lease', deliveryLeaseAt: new Date(Date.now() - 10 * 60_000),
+    });
+    await request(app).post(`/api/admin/orders/${String(order._id)}/redeliver`)
+      .set('Cookie', owner.cookie).set(requested).expect(204);
+  });
 });

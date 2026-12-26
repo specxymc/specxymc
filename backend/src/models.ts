@@ -32,9 +32,10 @@ const definitions: Record<string, Record<string, unknown>> = {
     discountPaise: Number, minimumPaise: Number, limit: Number, used: Number, active: Boolean,
   },
   Order: {
-    username: String, userId: Schema.Types.ObjectId, product: String, totalPaise: Number, created: Date,
-    payment: String, paymentId: String, delivery: String, refund: String, deliveries: Number,
-    razorpayOrderId: String, deliveryLease: String, realmId: Schema.Types.ObjectId,
+    username: String, userId: Schema.Types.ObjectId, product: String, productId: Schema.Types.ObjectId,
+    totalPaise: Number, created: Date, payment: String, paymentId: String, delivery: String,
+    refund: String, deliveries: Number, razorpayOrderId: String, deliveryLease: String,
+    deliveryLeaseAt: Date, realmId: Schema.Types.ObjectId,
   },
   Ticket: {
     username: String, email: String, subject: String, category: String, priority: String,
@@ -52,7 +53,8 @@ const definitions: Record<string, Record<string, unknown>> = {
   Changelog: { version: String, added: String, improved: String, fixed: String, removed: String, published: Boolean },
   Realm: {
     name: String, version: String, capacity: Number, players: Number, tps: Number, cpu: Number,
-    ram: Number, uptime: String, status: String, bridgeTokenHash: String, metricsAt: Date, maintenanceOp: String,
+    ram: Number, uptime: String, status: String, bridgeTokenHash: String, metricsAt: Date,
+    maintenanceOp: String, maintenanceOpAt: Date,
   },
   BridgeCommand: {
     realmId: Schema.Types.ObjectId, kind: String, args: Schema.Types.Mixed, status: String,

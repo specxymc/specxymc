@@ -7,8 +7,8 @@ import { config } from '../config.js';
 import { models } from '../models.js';
 import { audit, DEFAULT_TEMPLATES, enqueueMail } from '../services.js';
 import {
-  asyncRoute, authenticate, clearCookie, csrfOrigin, hash, HttpError, idSchema,
-  issueCookie, newToken, passwordSchema, requirePermission, validateBody, validateParams,
+  asyncRoute, authenticate, clearCookie, csrfOrigin, HttpError, idSchema,
+  newToken, passwordSchema, requirePermission, validateBody, validateParams,
 } from '../security.js';
 
 export const adminRouter = Router();
@@ -46,12 +46,26 @@ function publicRow(row: Record<string, unknown> | null): Record<string, unknown>
   delete result.__v;
   delete result.bridgeTokenHash;
   delete result.maintenanceOp;
+  delete result.maintenanceOpAt;
+  delete result.deliveryLease;
+  delete result.deliveryLeaseAt;
   delete result.passwordHash;
   delete result.tokenHash;
   delete result.sealedPayload;
   delete result.digest;
   delete result.codeHash;
   delete result.userId;
+  if (Array.isArray(result.contributions)) {
+    result.contributions = result.contributions.map((item) => {
+      if (!item || typeof item !== 'object') return item;
+      const contribution = { ...(item as Record<string, unknown>) };
+      if (contribution._id !== undefined) {
+        contribution.id = String(contribution._id);
+        delete contribution._id;
+      }
+      return contribution;
+    });
+  }
   result.id = String(row._id);
   return result;
 }
@@ -261,11 +275,25 @@ collectionRoutes('/servers', models.Realm, 'servers', 'operate', realmSchema, (b
   ? { players: 0, tps: 0, cpu: 0, ram: 0, uptime: '0m', ...body }
   : body);
 
-adminRouter.get('/dashboard', requirePermission('players'), asyncRoute(async (_req, res) => {
+adminRouter.get('/dashboard', asyncRoute(async (req, res) => {
+  const actor = actorOf(req);
+  const roleRow = actor.role === 'Owner' ? null : await models.RoleMatrix.findOne({ key: 'current' }).lean();
+  const matrix = roleRow?.matrix as Record<string, unknown> | undefined;
+  const rolePermissions = matrix ? new Map(Object.entries(matrix)).get(actor.role) : undefined;
+  const effective = actor.role === 'Owner'
+    ? fullOwner
+    : Array.isArray(rolePermissions)
+      ? rolePermissions
+      : (initialMatrix[actor.role] ?? []);
+  const grants = (permission: string) => actor.role === 'Owner' || effective.includes(permission);
+  const [canStore, canSupport, canApprovals, canServers, canLogs] = [
+    grants('store'), grants('support'), grants('approvals'), grants('servers'), grants('logs'),
+  ];
+
   const [realmDocs, activityDocs, pendingApprovals] = await Promise.all([
     models.Realm.find({}).lean(),
-    models.AuditLog.find({}).sort({ createdAt: -1 }).limit(20).lean(),
-    models.Approval.countDocuments({ status: 'Pending' }),
+    canLogs ? models.AuditLog.find({ channel: 'Admin audit' }).sort({ createdAt: -1 }).limit(20).lean() : Promise.resolve([]),
+    canApprovals ? models.Approval.countDocuments({ status: 'Pending' }) : Promise.resolve(0),
   ]);
   const now = new Date();
   const start = new Date(now);
@@ -273,33 +301,34 @@ adminRouter.get('/dashboard', requirePermission('players'), asyncRoute(async (_r
   start.setUTCDate(start.getUTCDate() - 13);
   const end = new Date(now);
   end.setUTCHours(24, 0, 0, 0);
-  const [playerCounts, orderTotals] = await Promise.all([
+  const monthStart = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1));
+  const [playerCounts, orderTotals, monthTotals, supportCounts] = await Promise.all([
     models.Player.aggregate([
       { $match: { lastSeen: { $gte: start, $lt: end } } },
       { $group: { _id: { $dateToString: { date: '$lastSeen', format: '%Y-%m-%d', timezone: 'UTC' } }, count: { $sum: 1 } } },
     ]),
-    models.Order.aggregate([
-      { $match: { payment: 'Verified', created: { $gte: start, $lt: end } } },
-      { $group: { _id: { $dateToString: { date: '$created', format: '%Y-%m-%d', timezone: 'UTC' } }, sum: { $sum: '$totalPaise' } } },
-    ]),
+    canStore
+      ? models.Order.aggregate([
+        { $match: { payment: 'Verified', refund: { $ne: 'Refunded' }, created: { $gte: start, $lt: end } } },
+        { $group: { _id: { $dateToString: { date: '$created', format: '%Y-%m-%d', timezone: 'UTC' } }, sum: { $sum: '$totalPaise' } } },
+      ])
+      : Promise.resolve([]),
+    canStore
+      ? models.Order.aggregate([
+        { $match: { payment: 'Verified', refund: { $ne: 'Refunded' }, created: { $gte: monthStart, $lt: end } } },
+        { $group: { _id: null, sum: { $sum: '$totalPaise' } } },
+      ])
+      : Promise.resolve([]),
+    canSupport
+      ? Promise.all([
+        models.Ticket.countDocuments({ status: 'Open' }),
+        models.Appeal.countDocuments({ status: 'Pending' }),
+      ])
+      : Promise.resolve([null, null] as const),
   ]);
   const playerCountByDate = new Map(playerCounts.map((point) => [String(point._id), Number(point.count)]));
   const revenueByDate = new Map(orderTotals.map((point) => [String(point._id), Number(point.sum)]));
-  const actor = actorOf(_req);
-  const permissions = actor.role === 'Owner' ? fullOwner : initialMatrix[actor.role] ?? [];
-  const grants = async (permission: string) => {
-    if (actor.role === 'Owner') return true;
-    const row = await models.RoleMatrix.findOne({ key: 'current' }).lean();
-    const matrix = row?.matrix as Record<string, unknown> | undefined;
-    const rolePermissions = matrix ? new Map(Object.entries(matrix)).get(actor.role) : undefined;
-    return Array.isArray(rolePermissions) ? rolePermissions.includes(permission) : permissions.includes(permission);
-  };
-  const [canStore, canSupport, canApprovals, canServers, canLogs] = await Promise.all([
-    grants('store'), grants('support'), grants('approvals'), grants('servers'), grants('logs'),
-  ]);
-  const [tickets, appeals] = canSupport
-    ? await Promise.all([models.Ticket.countDocuments({}), models.Appeal.countDocuments({ status: 'Pending' })])
-    : [null, null];
+  const [tickets, appeals] = supportCounts;
   const series = Array.from({ length: 14 }, (_, index) => {
     const date = new Date(start);
     date.setUTCDate(start.getUTCDate() + index);
@@ -310,14 +339,14 @@ adminRouter.get('/dashboard', requirePermission('players'), asyncRoute(async (_r
       revenue: canStore ? (revenueByDate.get(day) ?? 0) / 100 : null,
     };
   });
-  const revenue = canStore ? [...revenueByDate.values()].reduce((sum, total) => sum + total, 0) : null;
+  const liveRealms = realmDocs.filter((realm) => realm.status === 'Online');
   return res.json({
-    online: realmDocs.filter((realm) => realm.status === 'Online').reduce((total, realm) => total + Number(realm.players ?? 0), 0),
-    revenue: canStore ? Number(revenue ?? 0) / 100 : null,
+    online: liveRealms.reduce((total, realm) => total + Number(realm.players ?? 0), 0),
+    revenue: canStore ? Number(monthTotals[0]?.sum ?? 0) / 100 : null,
     tickets,
     appeals,
     approvals: canApprovals ? pendingApprovals : null,
-    tps: realmDocs.length ? Number((realmDocs.reduce((sum, realm) => sum + Number(realm.tps ?? 0), 0) / realmDocs.length).toFixed(2)) : 0,
+    tps: liveRealms.length ? Number((liveRealms.reduce((sum, realm) => sum + Number(realm.tps ?? 0), 0) / liveRealms.length).toFixed(2)) : 0,
     series,
     realms: canServers ? realmDocs.map((realm) => publicRow(realm as Record<string, unknown>)) : [],
     activity: canLogs ? activityDocs.map((event) => eventRow(event as Record<string, unknown>)) : [],
@@ -377,7 +406,7 @@ adminRouter.get('/players/:id', requirePermission('players'), asyncRoute(async (
   ]);
   return res.json({
     ...playerRow(player as Record<string, unknown>),
-    history: history.map((row) => publicRow(row as Record<string, unknown>)),
+    history: history.map((row) => eventRow(row as Record<string, unknown>)),
     orderCount: orderStats[0]?.count ?? 0,
     spent: Number(orderStats[0]?.spent ?? 0) / 100,
   });
@@ -388,7 +417,7 @@ adminRouter.get('/punishments', requirePermission('players'), asyncRoute(async (
     { $set: { status: 'Expired' } },
   );
   const rows = await models.Punishment.find({}).sort({ createdAt: -1 }).lean();
-  return res.json(rows.map((row) => publicRow(row as Record<string, unknown>)));
+  return res.json(rows.map((row) => eventRow(row as Record<string, unknown>)));
 }));
 
 adminRouter.post('/players/:id/notes', requirePermission('moderate'), asyncRoute(async (req, res) => {
@@ -435,7 +464,7 @@ adminRouter.post('/players/:id/punishments', requirePermission('moderate'), asyn
     hours: body.hours,
     reason: body.reason,
     actor: actor.name,
-    status: body.action === 'Warn' || body.action === 'Kick' ? 'Logged' : 'Active',
+    status: body.action === 'Warn' || body.action === 'Kick' || body.action === 'Unban' ? 'Logged' : 'Active',
     expiresAt: timed ? new Date(Date.now() + body.hours * 3_600_000) : null,
     realmId: realm?._id,
   });
@@ -473,9 +502,20 @@ adminRouter.post('/orders/:id/redeliver', requirePermission('payments'), asyncRo
   if (order.payment !== 'Verified' || order.refund !== 'None') throw new HttpError(409, 'CONFLICT', 'Only verified, non-refunded orders can be redelivered.');
   await verifyPayment(order as Record<string, unknown>);
   const lease = newToken(12);
+  const now = new Date();
+  const staleBefore = new Date(now.getTime() - 5 * 60_000);
   const claimed = await models.Order.findOneAndUpdate(
-    { _id: order._id, payment: 'Verified', refund: 'None', deliveryLease: null },
-    { $set: { deliveryLease: lease, delivery: 'Waiting' }, $inc: { deliveries: 1 } },
+    {
+      _id: order._id,
+      payment: 'Verified',
+      refund: 'None',
+      $or: [
+        { deliveryLease: null },
+        { deliveryLeaseAt: { $lte: staleBefore } },
+        { deliveryLeaseAt: { $exists: false } },
+      ],
+    },
+    { $set: { deliveryLease: lease, deliveryLeaseAt: now, delivery: 'Waiting' }, $inc: { deliveries: 1 } },
     { returnDocument: 'after' },
   );
   if (!claimed) throw new HttpError(409, 'CONFLICT', 'A delivery attempt is already in progress.');
@@ -483,12 +523,14 @@ adminRouter.post('/orders/:id/redeliver', requirePermission('payments'), asyncRo
     ? await models.Realm.findOne({ _id: claimed.realmId, status: 'Online' }).lean()
     : null;
   if (!realm) {
-    await models.Order.updateOne({ _id: claimed._id, deliveryLease: lease }, { $set: { deliveryLease: null, delivery: 'Failed' } });
+    await models.Order.updateOne({ _id: claimed._id, deliveryLease: lease }, { $set: { deliveryLease: null, deliveryLeaseAt: null, delivery: 'Failed' } });
     throw new HttpError(503, 'DELIVERY_FAILED', 'The target realm is unavailable.');
   }
-  const product = await models.Product.findOne({ title: claimed.product, active: true }).lean();
+  const product = claimed.productId
+    ? await models.Product.findOne({ _id: claimed.productId, active: true }).lean()
+    : await models.Product.findOne({ title: claimed.product, active: true }).lean();
   if (!product) {
-    await models.Order.updateOne({ _id: claimed._id, deliveryLease: lease }, { $set: { deliveryLease: null, delivery: 'Failed' } });
+    await models.Order.updateOne({ _id: claimed._id, deliveryLease: lease }, { $set: { deliveryLease: null, deliveryLeaseAt: null, delivery: 'Failed' } });
     throw new HttpError(409, 'CONFLICT', 'The product is no longer available for delivery.');
   }
   const commands = typeof product.commands === 'string'
@@ -741,9 +783,19 @@ adminRouter.post('/servers/:id/maintenance', requirePermission('operate'), async
   }
   const nextStatus = realm.status === 'Maintenance' ? 'Online' : 'Maintenance';
   const operationId = newToken(8);
+  const now = new Date();
+  const staleBefore = new Date(now.getTime() - 5 * 60_000);
   const claimed = await models.Realm.findOneAndUpdate(
-    { _id: realm._id, status: realm.status, maintenanceOp: null },
-    { $set: { maintenanceOp: operationId } },
+    {
+      _id: realm._id,
+      status: realm.status,
+      $or: [
+        { maintenanceOp: null },
+        { maintenanceOpAt: { $lte: staleBefore } },
+        { maintenanceOpAt: { $exists: false } },
+      ],
+    },
+    { $set: { maintenanceOp: operationId, maintenanceOpAt: now } },
     { returnDocument: 'after' },
   );
   if (!claimed) throw new HttpError(409, 'CONFLICT', 'A realm state transition is already in progress.');
@@ -756,7 +808,7 @@ adminRouter.post('/servers/:id/maintenance', requirePermission('operate'), async
       attempts: 0,
     });
   } catch (error) {
-    await models.Realm.updateOne({ _id: realm._id, maintenanceOp: operationId }, { $set: { maintenanceOp: null } });
+    await models.Realm.updateOne({ _id: realm._id, maintenanceOp: operationId }, { $set: { maintenanceOp: null, maintenanceOpAt: null } });
     throw error;
   }
   await writeAudit(req, 'Realm maintenance', String(realm.name), `Realm transition to ${nextStatus} queued.`);
@@ -783,16 +835,6 @@ adminRouter.put('/profile', asyncRoute(async (req, res) => {
     { returnDocument: 'after' },
   );
   if (!changed) throw new HttpError(409, 'CONFLICT', 'That username is already in use.');
-  if (actor.role !== 'Owner' && actor.role !== 'Manager') {
-    const sessions = await models.Session.find({ userId: changed._id, revokedAt: null }).lean();
-    const current = sessions.find((session) => String(session._id) === req.sessionId);
-    if (current) {
-      const token = newToken();
-      const expiresAt = current.expiresAt;
-      await models.Session.updateOne({ _id: current._id }, { $set: { tokenHash: hash(token) } });
-      issueCookie(res, token, new Date(String(expiresAt)));
-    }
-  }
   await writeAudit(req, 'Update profile', actor.username, 'Profile settings updated.');
   return res.status(204).end();
 }));

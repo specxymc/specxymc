@@ -6,6 +6,7 @@ import { z } from 'zod';
 import { config } from '../config.js';
 import { models } from '../models.js';
 import { enqueueMail } from '../services.js';
+import { initialMatrix } from './admin.routes.js';
 import {
   asyncRoute, clearCookie, constantTimeEqual, csrfOrigin, hash, HttpError, issueCookie,
   newToken, otpCode, otpDigest, passwordSchema, seal, unseal, validateBody,
@@ -128,7 +129,7 @@ authRouter.get('/me', asyncRoute(async (req, res) => {
   const matrixRow = await models.RoleMatrix.findOne({ key: 'current' }).lean();
   const matrix = matrixRow?.matrix as Record<string, unknown> | undefined;
   const permissions = user.role === 'Owner'
-    ? ((matrix?.Owner as string[] | undefined) ?? [])
+    ? ((matrix?.Owner as string[] | undefined) ?? initialMatrix.Owner ?? [])
     : ((matrix?.[String(user.role)] as string[] | undefined) ?? []);
   const sessions = await models.Session.find({ userId: user._id, revokedAt: null, expiresAt: { $gt: new Date() } }).lean();
   return res.json({
@@ -375,10 +376,14 @@ authRouter.post('/reset-password', asyncRoute(async (req, res) => {
   await models.ResetGrant.updateMany({ userId: grant.userId, _id: { $ne: grant._id }, consumedAt: null }, { $set: { consumedAt: new Date() } });
   const user = await models.User.findById(grant.userId).lean();
   if (typeof user?.email === 'string') {
-    await enqueueMail('Account Approved', user.email, {
+    await enqueueMail('Password Changed', user.email, {
       name: typeof user.name === 'string' ? user.name : 'there',
-      message: 'Your password was changed.',
-    }, { dedupeKey: `password-reset:${String(grant._id)}` });
+      message: 'Your password was changed. If you did not make this change, contact support@specxy.net immediately.',
+    }, {
+      dedupeKey: `password-reset:${String(grant._id)}`,
+      subjectOverride: 'Your SpecxyMC password was changed',
+      bodyOverride: 'Hi {{name}},\n\n{{message}}',
+    });
   }
   return res.status(204).end();
 }));

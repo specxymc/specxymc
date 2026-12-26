@@ -80,7 +80,7 @@ bridgeRouter.post('/heartbeat', asyncRoute(async (req, res) => {
   const currentIds = body.players.map((player) => player.uuid);
   await models.Player.updateMany(
     { realm: realm.name, online: true, uuid: { $nin: currentIds } },
-    { $set: { online: false } },
+    { $set: { online: false, realm: 'Offline' } },
   );
   for (const player of body.players) {
     await models.Player.updateOne(
@@ -146,7 +146,7 @@ bridgeRouter.post('/commands/:id/ack', asyncRoute(async (req, res) => {
   if (command.orderId) {
     await models.Order.updateOne(
       { _id: command.orderId, delivery: 'Waiting' },
-      { $set: { delivery: body.status === 'Executed' ? 'Delivered' : 'Failed', deliveryLease: null } },
+      { $set: { delivery: body.status === 'Executed' ? 'Delivered' : 'Failed', deliveryLease: null, deliveryLeaseAt: null } },
     );
   }
   if (command.kind === 'maintenance' && command.args && typeof command.args === 'object') {
@@ -157,7 +157,7 @@ bridgeRouter.post('/commands/:id/ack', asyncRoute(async (req, res) => {
         : String(realmFrom(req).status);
       await models.Realm.updateOne(
         { _id: realm._id, maintenanceOp: args.operationId },
-        { $set: { status: realmStatus, maintenanceOp: null } },
+        { $set: { status: realmStatus, maintenanceOp: null, maintenanceOpAt: null } },
       );
     }
   }

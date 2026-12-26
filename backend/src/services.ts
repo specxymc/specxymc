@@ -48,10 +48,22 @@ export async function enqueueMail(
   templateName: string,
   recipient: string,
   variables: MailVariables,
-  options: { dedupeKey?: string; purpose?: string; challengeId?: string; expiresAt?: Date } = {},
+  options: {
+    dedupeKey?: string;
+    purpose?: string;
+    challengeId?: string;
+    expiresAt?: Date;
+    subjectOverride?: string;
+    bodyOverride?: string;
+  } = {},
 ): Promise<void> {
   const dedupeKey = options.dedupeKey ?? newToken(18);
-  const sealedPayload = seal(JSON.stringify({ recipient, variables }));
+  const sealedPayload = seal(JSON.stringify({
+    recipient,
+    variables,
+    ...(options.subjectOverride ? { subjectOverride: options.subjectOverride } : {}),
+    ...(options.bodyOverride ? { bodyOverride: options.bodyOverride } : {}),
+  }));
   await models.EmailOutbox.updateOne(
     { dedupeKey },
     {
@@ -79,6 +91,13 @@ function renderCopy(template: string, values: MailVariables, html: boolean): str
   });
 }
 
+function encodeSubject(subject: string): string {
+  const clean = subject.replace(/[\r\n]/g, ' ');
+  return /^[\x20-\x7E]*$/.test(clean)
+    ? clean
+    : `=?UTF-8?B?${Buffer.from(clean, 'utf8').toString('base64')}?=`;
+}
+
 function mimeBase64Url(value: string): string {
   return Buffer.from(value, 'utf8').toString('base64url');
 }
@@ -100,7 +119,7 @@ async function deliver(recipient: string, subject: string, text: string, html: s
     const raw = [
       `From: ${from}`,
       `To: ${recipient}`,
-      `Subject: ${subject.replace(/[\r\n]/g, ' ')}`,
+      `Subject: ${encodeSubject(subject)}`,
       'MIME-Version: 1.0',
       `Content-Type: multipart/alternative; boundary="${boundary}"`,
       '',
@@ -143,12 +162,21 @@ async function sendOutboxItem(item: Record<string, unknown> & { _id: unknown }):
       return;
     }
   }
-  const payload = JSON.parse(unseal(String(item.sealedPayload))) as { recipient: string; variables: MailVariables };
+  const payload = JSON.parse(unseal(String(item.sealedPayload))) as {
+    recipient: string;
+    variables: MailVariables;
+    subjectOverride?: string;
+    bodyOverride?: string;
+  };
   const template = await models.EmailTemplate.findOne({ id: item.templateName }).lean();
   const fallback = DEFAULT_TEMPLATES.find(([name]) => name === item.templateName);
-  if (!template && !fallback) throw new Error('Email template is missing.');
-  const rawSubject = typeof template?.subject === 'string' ? template.subject : fallback?.[1] ?? '';
-  const rawBody = typeof template?.body === 'string' ? template.body : fallback?.[2] ?? '';
+  if (!payload.subjectOverride && !payload.bodyOverride && !template && !fallback) {
+    throw new Error('Email template is missing.');
+  }
+  const rawSubject = payload.subjectOverride
+    ?? (typeof template?.subject === 'string' ? template.subject : fallback?.[1] ?? '');
+  const rawBody = payload.bodyOverride
+    ?? (typeof template?.body === 'string' ? template.body : fallback?.[2] ?? '');
   const subject = rawSubject.replace(/[\r\n]/g, ' ');
   const body = rawBody;
   const text = renderCopy(body, payload.variables, false);
