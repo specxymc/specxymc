@@ -1,0 +1,9 @@
+{
+  "name": "SpecxyMC Admin Portal",
+  "short_name": "SpecxyMC",
+  "start_url": "/",
+  "display": "standalone",
+  "theme_color": "#0e091a",
+  "background_color": "#07050e",
+  "icons": [{ "src": "/favicon.ico", "sizes": "64x64", "type": "image/x-icon" }]
+}
