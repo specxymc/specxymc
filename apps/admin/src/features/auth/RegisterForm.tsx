@@ -8,8 +8,8 @@ import { useChallenge } from '@/store/authStore'
 import { OtpVerificationForm } from './OtpVerificationForm'
 export function RegisterForm() {
   const flow = useFlow(),
-    challenge = useChallenge((s) => s.challenge)
-  if (challenge) return <OtpVerificationForm />
+    { challenge, purpose } = useChallenge()
+  if (challenge && purpose === 'signup') return <OtpVerificationForm expectedPurpose="signup" />
   return (
     <>
       <div className="intro">

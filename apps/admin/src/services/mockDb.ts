@@ -193,6 +193,15 @@ async function handle(db: Database, method: Method, url: string, input: object) 
       await password(db, user, b.password)
       log('Change password', user.username, 'All sessions revoked')
       return
+    case 'sessions': {
+      if (method !== 'DELETE' || !id) fail('Unknown operation.', 'NOT_FOUND')
+      const target = db.sessions.find((s) => s.email === user.email && s.device === id)
+      if (!target) fail('Session not found.', 'NOT_FOUND')
+      if (target.id === sessionId()) fail('Use Sign out to end the current session.', 'INVALID')
+      db.sessions = db.sessions.filter((s) => s !== target)
+      log('Revoke session', user.username, 'Device ' + id)
+      return
+    }
     case 'roles': {
       const matrix = input as Matrix
       for (const role of roles) {
@@ -322,10 +331,10 @@ async function handle(db: Database, method: Method, url: string, input: object) 
       fail('Unknown operation.', 'NOT_FOUND')
   }
 }
-// Serialize read-modify-write cycles across tabs on the same origin.
+// Serialize read-modify-write cycles across tabs on the same origin when Web Locks are available.
 export async function simulate(method: Method, url: string, input: object = {}) {
   await new Promise((resolve) => setTimeout(resolve, 120))
-  return navigator.locks.request(key, async () => {
+  const run = async () => {
     const stored = localStorage.getItem(key)
     const db: Database = stored ? JSON.parse(stored) : await seed()
     try {
@@ -333,5 +342,6 @@ export async function simulate(method: Method, url: string, input: object = {}) 
     } finally {
       localStorage.setItem(key, JSON.stringify(db))
     }
-  })
+  }
+  return navigator.locks ? navigator.locks.request(key, run) : run()
 }

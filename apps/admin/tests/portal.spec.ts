@@ -332,3 +332,42 @@ test('public staff CRUD, global maintenance and domain links persist', async ({ 
   await expect(link(p, 'Open map')).toHaveAttribute('href', 'https://map.specxy.net/earth')
   await expect(p.getByText('Map · Online')).toBeVisible()
 })
+test('switching auth flows clears stale OTP challenge and revokes other sessions', async ({
+  page: p,
+}) => {
+  await p.goto('/register')
+  await field(p, 'Full name').fill('Leak Check')
+  await field(p, 'Minecraft username').fill('LeakCheck')
+  await field(p, 'Email address').fill('leak@example.test')
+  await field(p, 'Password').fill(password)
+  await field(p, 'Confirm password').fill(password)
+  await btn(p, 'Create account').click()
+  await heading(p, 'Verify your email')
+  await p.evaluate(() => {
+    window.history.pushState({}, '', '/forgot-password')
+    window.dispatchEvent(new PopStateEvent('popstate'))
+  })
+  await heading(p, 'Forgot password?')
+  await demo(p)
+  const firstSession = await p.evaluate(() => sessionStorage.getItem('specxy.session'))
+  await btn(p, 'Sign out').click()
+  await heading(p, 'Welcome back')
+  await p.evaluate((token) => {
+    const db = JSON.parse(localStorage.getItem('specxy.demo.v1')!)
+    db.sessions.push({
+      id: token || 'second-dev-token',
+      device: 'dev-other-device',
+      email: 'owner@example.test',
+      created: new Date().toISOString(),
+      agent: 'Other Browser on Linux',
+      remember: true,
+    })
+    localStorage.setItem('specxy.demo.v1', JSON.stringify(db))
+  }, firstSession)
+  await demo(p)
+  await link(p, 'Settings').click()
+  await expect(p.getByText('Other Browser on Linux')).toBeVisible()
+  await btn(p, 'Revoke').click()
+  await btn(p, 'Confirm').click()
+  await expect(p.getByText('Other Browser on Linux')).toHaveCount(0)
+})

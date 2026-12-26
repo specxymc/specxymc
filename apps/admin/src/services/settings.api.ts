@@ -8,4 +8,6 @@ export const profile = (data: Pick<Profile, 'username' | 'name' | 'twoFactor' | 
   api<void>('PUT', '/admin/profile', data)
 export const changePassword = (current: string, password: string) =>
   api<void>('PUT', '/admin/password', { current, password })
+export const revokeSession = (deviceId: string) =>
+  api<void>('DELETE', '/admin/sessions/' + encodeURIComponent(deviceId))
 export const links = (data: Config['links']) => api<void>('PUT', '/admin/links', data)

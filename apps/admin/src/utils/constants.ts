@@ -1,4 +1,4 @@
-export const mock = (import.meta.env.VITE_USE_MOCK_API ?? 'true') === 'true'
+export const mock = import.meta.env.VITE_USE_MOCK_API === 'true'
 export const sender = import.meta.env.VITE_SUPPORT_EMAIL || 'support@specxy.net'
 export const site = import.meta.env.VITE_SITE_DOMAIN || 'specxy.net'
 export const portal = import.meta.env.VITE_APP_DOMAIN || 'admin.specxy.net'

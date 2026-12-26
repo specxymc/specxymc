@@ -11,7 +11,7 @@ import { OtpVerificationForm } from './OtpVerificationForm'
 import { toast } from '@/hooks/useToast'
 export function ForgotPasswordForm() {
   const [token, set] = useState('')
-  const challenge = useChallenge((s) => s.challenge),
+  const { challenge, purpose } = useChallenge(),
     flow = useFlow(),
     navigate = useNavigate()
   if (token)
@@ -46,7 +46,8 @@ export function ForgotPasswordForm() {
         />
       </>
     )
-  if (challenge) return <OtpVerificationForm onReset={set} />
+  if (challenge && purpose === 'reset')
+    return <OtpVerificationForm onReset={set} expectedPurpose="reset" />
   return (
     <>
       <div className="intro">

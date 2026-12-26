@@ -3,25 +3,28 @@ import { z } from 'zod'
 import { authApi } from './auth.service'
 import { Form } from '@/components/common/Form'
 import { sender } from '@/utils/constants'
-import { useChallenge } from '@/store/authStore'
+import { useChallenge, type ChallengePurpose } from '@/store/authStore'
 import { toast } from '@/hooks/useToast'
 import { showCode, useFlow } from './useFlow'
 import { Navigate } from 'react-router-dom'
 export function OtpVerificationForm({
   onReset,
   title = 'Verify your email',
+  expectedPurpose,
 }: {
   onReset?: (token: string) => void
   title?: string
+  expectedPurpose?: ChallengePurpose
 }) {
-  const { challenge: c, set } = useChallenge(),
+  const { challenge: c, purpose, set } = useChallenge(),
     flow = useFlow()
   const [now, tick] = useState(Date.now())
   useEffect(() => {
     const timer = setInterval(() => tick(Date.now()), 1000)
     return () => clearInterval(timer)
   }, [])
-  if (!c) return <Navigate to="/login" replace />
+  if (!c || (expectedPurpose && purpose !== expectedPurpose))
+    return <Navigate to="/login" replace />
   const left = Math.max(0, Math.ceil((c.expires - now) / 1000)),
     wait = Math.ceil((c.resendAt - now) / 1000)
   return (
@@ -58,7 +61,7 @@ export function OtpVerificationForm({
               onClick={async () => {
                 try {
                   const next = await authApi.resend(c.challengeId)
-                  set(next)
+                  set(next, purpose)
                   showCode(next)
                 } catch (e) {
                   toast((e as Error).message, 'error')

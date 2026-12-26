@@ -6,7 +6,7 @@ This is the REST interface the frontend expects the central backend to implement
 
 From `apps/admin/` with Node 22.12+ or 24, run `npm install`, then `npm run dev`. Use localhost or HTTPS for secure browser APIs. Run `npm run lint`, `npm run typecheck`, `npm run build` and `npm run test:e2e` (installed Google Chrome, or set CHROME_CHANNEL to an installed Playwright channel). Tests use a dedicated localhost port and fresh browser contexts.
 
-Only public build-time variables belong in Vite. See [.env.example](../.env.example). With no overrides the app starts in mock mode. **Use only fictional data here.** Demo accounts, records, password verifiers and simulated sessions live in the browser. Clear site data for this local origin to reseed. Remember me uses local storage for the mock session reference, otherwise it lives in tab storage. OTP codes appear only in a temporary demo toast. No demo actions send email, move money, contact the live API, or operate real servers.
+Only public build-time variables belong in Vite. See [.env.example](../.env.example). Builds default to real API mode (fail-closed) when `VITE_USE_MOCK_API` is unset; set `VITE_USE_MOCK_API=true` explicitly (or copy `.env.example` to `.env.local`) for local demo mode. Playwright already passes `VITE_USE_MOCK_API=true`. **Use only fictional data here.** Demo accounts, records, password verifiers and simulated sessions live in the browser. Clear site data for this local origin to reseed. Remember me uses local storage for the mock session reference, otherwise it lives in tab storage. OTP codes appear only in a temporary demo toast. No demo actions send email, move money, contact the live API, or operate real servers.
 
 | Demo role | Email | Development-only password |
 | --- | --- | --- |
@@ -15,7 +15,7 @@ Only public build-time variables belong in Vite. See [.env.example](../.env.exam
 
 Use `DEMO-STAFF` at registration for immediate Helper access after verification. A blank or unrecognized invite goes to pending approval. Sign in as Owner in the same browser, open Staff → Approvals, approve and assign a role or reject with a reason. Sign out to try the new account. Enable email verification at sign-in in Settings. Demo shortcuts use the original passwords, so after changing a password use the form.
 
-For the actual deployment explicitly set `VITE_USE_MOCK_API=false` and `VITE_API_URL=https://api.specxy.net/api` before building. Serve `dist/` at `https://admin.specxy.net` with HTTPS and an index.html fallback for deep links. Do not deploy the demo as an internal access control system. All `VITE_*` variables are public.
+For the actual deployment explicitly set `VITE_USE_MOCK_API=false` and `VITE_API_URL=https://api.specxy.net/api` before building (omitting `VITE_USE_MOCK_API` also builds in real API mode and omits mock bundles). Serve `dist/` at `https://admin.specxy.net` with HTTPS and an index.html fallback for deep links. Do not deploy the demo as an internal access control system. All `VITE_*` variables are public.
 
 ## Transport and errors
 
@@ -134,7 +134,7 @@ For each path below use GET collection → array of the row shape shown, POST co
 
 ### Store admin
 
-Product categories are Ranks, Crates, Keys, Cosmetics, Bundles and Special Offers. Discount is an integer percentage. Commands and perks are newline-delimited text. Enforce allowlisted command templates and safe player substitution on the server. Recompute price, discount, usage and availability there. Coupon kind is Percent or Flat INR. Codes must be unique. Reject expired, exhausted and disabled coupons at redemption.
+Product categories are Ranks, Crates, Keys, Cosmetics, Bundles and Special Offers. Discount is an integer percentage. Commands and perks are newline-delimited text. Enforce allowlisted command templates and safe player substitution on the server. Recompute price, discount, usage and availability there. Coupon kind is `Percent` or `Flat` (flat INR rupees). Codes must be unique. Reject expired, exhausted and disabled coupons at redemption.
 
 ```json
 {"id":"pr1","title":"Mythic","category":"Ranks","price":999,"discount":10,"commands":"rewards grant {player} mythic","perks":"Flight","active":true}
@@ -220,6 +220,7 @@ Channels are Admin audit, Store delivery, Email & OTP and Server events. Severit
 | --- | --- | --- |
 | PUT /admin/profile | `{"name":"Ada Roy","username":"Aster","twoFactor":true,"notifications":true}` | void, own active session |
 | PUT /admin/password | `{"current":"<input>","password":"<new input>"}` | void, verify current password, revoke all sessions |
+| DELETE /admin/sessions/{deviceId} | — | void, revoke another session owned by the caller (reject current session) |
 | PUT /admin/links | Links from Session.config above, all six public HTTPS URLs | void, config |
 | GET /admin/templates | — | Template[], config |
 | PUT /admin/templates/{id} | `{"subject":"Your update","body":"Hi {{name}}, {{message}}"}` | void, config |

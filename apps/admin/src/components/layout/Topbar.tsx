@@ -1,6 +1,8 @@
 import { Bell, Menu, Search } from 'lucide-react'
 import { Link } from 'react-router-dom'
-import { useState } from 'react'
+import { Suspense, useState } from 'react'
+import { QueryErrorResetBoundary } from '@tanstack/react-query'
+import { ErrorBoundary } from 'react-error-boundary'
 import { useUI } from '@/store/uiStore'
 import { useNotifications } from '@/store/notificationStore'
 import { useSession } from '@/hooks/useAuth'
@@ -9,6 +11,8 @@ import { navigation } from '@/routes/routePaths'
 import { Modal } from '../common/Modal'
 import { Input } from '../common/Input'
 import { Tooltip } from '../common/Tooltip'
+import { Skeleton } from '../common/Skeleton'
+import { ErrorMessage } from '../common/ErrorMessage'
 import { Breadcrumb } from './Breadcrumb'
 import { Demo } from './Demo'
 import { useData } from '@/services/api'
@@ -84,13 +88,28 @@ export function Topbar() {
   )
 }
 function Notifications() {
-  const d = useData(dashboard)
   return (
     <Modal title="Notifications" close={() => useNotifications.setState({ open: false })}>
+      <QueryErrorResetBoundary>
+        {({ reset }) => (
+          <ErrorBoundary onReset={reset} FallbackComponent={ErrorMessage}>
+            <Suspense fallback={<Skeleton />}>
+              <NotificationItems />
+            </Suspense>
+          </ErrorBoundary>
+        )}
+      </QueryErrorResetBoundary>
+    </Modal>
+  )
+}
+function NotificationItems() {
+  const d = useData(dashboard)
+  return (
+    <>
       {d.tickets !== null && <Link to="/support/tickets">{d.tickets} open tickets</Link>}
       {d.appeals !== null && <Link to="/support/appeals">{d.appeals} pending appeals</Link>}
       {d.approvals !== null && <Link to="/staff/approvals">{d.approvals} access requests</Link>}
       <p>{d.realms.filter((r) => r.status !== 'Online').length} realms unavailable</p>
-    </Modal>
+    </>
   )
 }

@@ -1,12 +1,13 @@
 import { z } from 'zod'
 import { Form } from '@/components/common/Form'
 import { Badge } from '@/components/common/Badge'
+import { ConfirmDialog } from '@/components/common/ConfirmDialog'
 import { useSession } from '@/hooks/useAuth'
 import { required, username, confirm, match, mismatch } from '@/utils/validators'
 import { dateTime } from '@/utils/formatDate'
 import { execute, query } from '@/services/api'
 import { toast } from '@/hooks/useToast'
-import { profile, changePassword } from './settings.service'
+import { profile, changePassword, revokeSession } from './settings.service'
 export function ProfileSettingsForm() {
   const { user, devices } = useSession()
   return (
@@ -78,7 +79,19 @@ export function ProfileSettingsForm() {
           <div className="inset" key={d.id}>
             <div className="between">
               <strong>{dateTime(d.created)}</strong>
-              {d.current && <Badge value="Current device" />}
+              {d.current ? (
+                <Badge value="Current device" />
+              ) : (
+                <ConfirmDialog
+                  danger
+                  title="Revoke session?"
+                  label="Revoke"
+                  action={() => revokeSession(d.id)}
+                  success="Session revoked"
+                >
+                  Sign out this device from your staff account?
+                </ConfirmDialog>
+              )}
             </div>
             <p className="text-xs mt-2">{d.agent}</p>
           </div>

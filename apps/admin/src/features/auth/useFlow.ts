@@ -1,9 +1,14 @@
 import { useNavigate } from 'react-router-dom'
-import { useChallenge } from '@/store/authStore'
+import { useChallenge, type ChallengePurpose } from '@/store/authStore'
 import { mock } from '@/utils/constants'
 import { query } from '@/services/api'
 import { toast } from '@/hooks/useToast'
 import type { Outcome, Challenge } from '@/types/admin.types'
+const purposeByPath: Record<string, ChallengePurpose> = {
+  '/register': 'signup',
+  '/forgot-password': 'reset',
+  '/verify-2fa': 'login',
+}
 export function showCode(c: Challenge) {
   if (mock && c.demoCode) toast('Demo OTP · ' + c.demoCode, 'otp')
 }
@@ -13,7 +18,7 @@ export function useFlow() {
   return async (outcome: Outcome, verifyPath: string) => {
     if (outcome.challenge) {
       showCode(outcome.challenge)
-      set(outcome.challenge)
+      set(outcome.challenge, purposeByPath[verifyPath])
       navigate(verifyPath)
       return
     }

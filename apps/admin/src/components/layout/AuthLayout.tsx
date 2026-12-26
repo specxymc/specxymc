@@ -10,7 +10,16 @@ export function AuthLayout() {
   const { pathname } = useLocation()
   const session = useAuth()
   useEffect(() => {
-    if (pathname === '/login') useChallenge.getState().set()
+    const expected =
+      pathname === '/register'
+        ? 'signup'
+        : pathname === '/forgot-password'
+          ? 'reset'
+          : pathname === '/verify-2fa'
+            ? 'login'
+            : undefined
+    const state = useChallenge.getState()
+    if (!expected || (state.purpose && state.purpose !== expected)) state.set()
   }, [pathname])
   if (session) return <Navigate to="/" replace />
   return (

@@ -24,7 +24,7 @@ export class ApiError extends Error {
 export async function api<T>(method: Method, url: string, data?: object): Promise<T> {
   try {
     // Inline the build flag so production omits the entire demo module.
-    if ((import.meta.env.VITE_USE_MOCK_API ?? 'true') === 'true')
+    if (import.meta.env.VITE_USE_MOCK_API === 'true')
       return (await (await import('./mockDb')).simulate(method, url, data)) as T
     return (await client.request<T>({ method, url, data })).data
   } catch (error) {

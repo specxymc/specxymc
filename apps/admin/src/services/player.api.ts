@@ -4,6 +4,6 @@ export const players = list<Player[]>('players')
 export const punishments = list<Penalty[]>('punishments')
 export const player = (id: string) => list<Details>('players/' + encodeURIComponent(id))
 export const note = (id: string, body: string) =>
-  api<void>('POST', '/admin/players/' + id + '/notes', { body })
+  api<void>('POST', '/admin/players/' + encodeURIComponent(id) + '/notes', { body })
 export const moderate = (id: string, data: Pick<Penalty, 'action' | 'hours' | 'reason'>) =>
-  api<void>('POST', '/admin/players/' + id + '/punishments', data)
+  api<void>('POST', '/admin/players/' + encodeURIComponent(id) + '/punishments', data)

@@ -5,4 +5,4 @@ export const mapStatus = list<{ status: 'Online' | 'Offline' | 'Maintenance'; ch
 )
 export const servers = resource<Realm>('servers')
 export const request = (id: string, action: 'maintenance' | 'broadcast', message: string) =>
-  api<void>('POST', '/admin/servers/' + id + '/' + action, { message })
+  api<void>('POST', '/admin/servers/' + encodeURIComponent(id) + '/' + action, { message })
