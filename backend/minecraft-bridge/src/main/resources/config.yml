@@ -1,0 +1,3 @@
+api-url: https://api.specxy.net
+bridge-token: REPLACE_WITH_ONE_TIME_TOKEN
+poll-interval-seconds: 15

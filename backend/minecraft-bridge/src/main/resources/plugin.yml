@@ -1,0 +1,5 @@
+name: SpecxyBridge
+version: 1.0.0
+main: net.specxy.bridge.SpecxyBridgePlugin
+api-version: '1.21'
+description: Outbound HTTPS monitoring and safe command bridge for SpecxyMC.
