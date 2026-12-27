@@ -144,6 +144,7 @@ describe('central API contract and security', () => {
     });
     const verified = await verifyChallenge(String(invited.body.challenge.challengeId));
     expect(verified.body.status).toBe('active');
+    expect(verified.headers['set-cookie']?.[0] ?? '').toContain('specxy_session=');
     expect(await models.InviteCode.findOne({ codeHash: hash('ONE-STAFF-INVITE') }).then((row) => row?.usesRemaining)).toBe(0);
   });
 
@@ -518,5 +519,12 @@ describe('central API contract and security', () => {
     });
     await request(app).post(`/api/admin/orders/${String(order._id)}/redeliver`)
       .set('Cookie', owner.cookie).set(requested).expect(204);
+
+    // Verify RealmForm payload without status field succeeds cleanly.
+    const createdRealm = await request(app).post('/api/admin/servers')
+      .set('Cookie', owner.cookie).set(requested)
+      .send({ name: 'Skyblock', version: '1.21.4', capacity: 250 });
+    expect(createdRealm.status).toBe(201);
+    expect(createdRealm.body.status).toBe('Offline');
   });
 });

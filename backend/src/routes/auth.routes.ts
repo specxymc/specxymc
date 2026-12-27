@@ -333,6 +333,7 @@ authRouter.post('/otp/verify', asyncRoute(async (req, res) => {
     });
     if (invited) {
       await enqueueMail('Welcome', String(user.email), { name: String(user.name) }, { dedupeKey: `welcome:${String(user._id)}` });
+      await issueSession(req, res, user.toObject(), Boolean(consumed.remember));
       return res.json({ status: 'active' });
     }
     await models.Approval.create({

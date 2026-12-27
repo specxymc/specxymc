@@ -228,20 +228,20 @@ const staffSchema = z.object({
   username: z.string().regex(/^[a-zA-Z0-9_]{3,16}$/),
   role: z.string().trim().min(1).max(40),
   joined: z.string().date(),
-  bio: z.string().max(500).default(''),
+  bio: z.string().max(2000).default(''),
   socials: z.string().max(500).default(''),
   active: z.boolean().default(true),
 }).strict();
 
 const announcementSchema = z.object({
-  title: z.string().trim().min(1).max(120), tags: z.string().max(200).default(''),
+  title: z.string().trim().min(1).max(200), tags: z.string().max(200).default(''),
   body: z.string().min(1).max(10_000), pinned: z.boolean().default(false), published: z.boolean().default(false),
 }).strict();
 
 const changelogSchema = z.object({
-  version: z.string().trim().min(1).max(40), added: z.string().max(2000).default(''),
-  improved: z.string().max(2000).default(''), fixed: z.string().max(2000).default(''),
-  removed: z.string().max(2000).default(''), published: z.boolean().default(false),
+  version: z.string().trim().min(1).max(40), added: z.string().max(5000).default(''),
+  improved: z.string().max(5000).default(''), fixed: z.string().max(5000).default(''),
+  removed: z.string().max(5000).default(''), published: z.boolean().default(false),
 }).strict().superRefine((row, context) => {
   if (![row.added, row.improved, row.fixed, row.removed].some((value) => value.trim())) {
     context.addIssue({ code: 'custom', message: 'At least one change field is required.' });
@@ -250,7 +250,7 @@ const changelogSchema = z.object({
 
 const realmSchema = z.object({
   name: z.string().trim().min(1).max(80), version: z.string().max(40),
-  capacity: z.number().int().min(1).max(100_000), status: z.enum(['Online', 'Offline', 'Maintenance']),
+  capacity: z.number().int().min(1).max(100_000), status: z.enum(['Online', 'Offline', 'Maintenance']).default('Offline'),
 }).strict();
 
 collectionRoutes('/products', models.Product, 'store', 'catalog', productSchema, (body) => ({
@@ -422,7 +422,7 @@ adminRouter.get('/punishments', requirePermission('players'), asyncRoute(async (
 
 adminRouter.post('/players/:id/notes', requirePermission('moderate'), asyncRoute(async (req, res) => {
   const id = routeId(req);
-  const { body } = validateBody(z.object({ body: z.string().trim().min(1).max(500) }).strict(), req);
+  const { body } = validateBody(z.object({ body: z.string().trim().min(1).max(5000) }).strict(), req);
   const actor = actorOf(req);
   const note = `${actor.name} · ${body}`;
   const player = await models.Player.findOneAndUpdate({ uuid: id }, { $push: { notes: note } }, { returnDocument: 'after' });
@@ -434,7 +434,7 @@ adminRouter.post('/players/:id/notes', requirePermission('moderate'), asyncRoute
 adminRouter.post('/players/:id/punishments', requirePermission('moderate'), asyncRoute(async (req, res) => {
   const id = routeId(req);
   const body = validateBody(z.object({
-    action: z.enum(actions), hours: z.number().int().min(0).max(8760), reason: z.string().trim().min(1).max(1000),
+    action: z.enum(actions), hours: z.number().int().min(0).max(8760), reason: z.string().trim().min(1).max(5000),
   }).strict(), req);
   const player = await models.Player.findOne({ uuid: id }).lean();
   if (!player) throw new HttpError(404, 'NOT_FOUND', 'The requested player was not found.');
