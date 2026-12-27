@@ -1,0 +1,48 @@
+{
+  "name": "@specxymc/admin",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "npm run typecheck && vite build",
+    "typecheck": "tsc -b",
+    "lint": "eslint . --max-warnings 0",
+    "preview": "vite preview",
+    "test:e2e": "playwright test"
+  },
+  "dependencies": {
+    "@fontsource-variable/inter": "^5",
+    "@fontsource-variable/jetbrains-mono": "^5",
+    "@tanstack/react-query": "^5.108.10",
+    "axios": "^1.13",
+    "lucide-react": "^0.577.0",
+    "react": "^19",
+    "react-dom": "^19",
+    "react-error-boundary": "^6.1.7",
+    "react-hook-form": "^7",
+    "react-is": "^19",
+    "react-router-dom": "^7",
+    "recharts": "^3",
+    "zod": "^4.6.7",
+    "zustand": "^5"
+  },
+  "devDependencies": {
+    "@eslint/js": "^9",
+    "@playwright/test": "^1.58",
+    "@types/node": "^24",
+    "@types/react": "^19",
+    "@types/react-dom": "^19",
+    "@vitejs/plugin-react": "^6.4.0",
+    "autoprefixer": "^10",
+    "eslint": "^9",
+    "eslint-plugin-react-hooks": "^5.2.0",
+    "globals": "^16",
+    "postcss": "^8",
+    "prettier": "^3",
+    "tailwindcss": "^3.4.17",
+    "typescript": "~5.9.3",
+    "typescript-eslint": "^8",
+    "vite": "^8.4.6"
+  }
+}
