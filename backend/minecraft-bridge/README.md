@@ -1,14 +1,14 @@
 # SpecxyBridge
 
-Small Java 21 Paper 1.21.4 plugin. It uses Paper APIs only (no NMS), performs outbound HTTPS requests, and does not open RCON or another listener.
+Small Java 25 Paper 26.3 plugin. It uses Paper APIs only (no NMS), performs outbound HTTPS requests, and does not open RCON or another listener.
 
 ## Build
 
 ### Option 1: GitHub Actions (Recommended — zero local setup)
-Every push modifying `backend/minecraft-bridge/` (or manual **Run workflow**) runs `.github/workflows/specxy-bridge.yml` on JDK 21 + Gradle 8.12 and uploads the compiled `specxy-bridge-1.0.0.jar` artifact (`specxy-bridge-jar`). Download it from the repository's **Actions** tab.
+Every push modifying `backend/minecraft-bridge/` (or manual **Run workflow**) runs `.github/workflows/specxy-bridge.yml` on JDK 25 + Gradle 9.9.4 and uploads the compiled `specxy-bridge-1.0.0.jar` artifact (`specxy-bridge-jar`). Download it from the repository's **Actions** tab.
 
 ### Option 2: Local build
-Install JDK 21 and Gradle 8.10 or newer, then run from this directory:
+Install JDK 25 and Gradle 9.1 or newer, then run from this directory:
 
 ```sh
 gradle build

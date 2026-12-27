@@ -16,6 +16,7 @@ import java.util.regex.Pattern;
 import net.kyori.adventure.text.Component;
 import org.bukkit.BanList;
 import org.bukkit.Bukkit;
+import org.bukkit.ban.ProfileBanList;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
@@ -214,17 +215,23 @@ public final class SpecxyBridgePlugin extends JavaPlugin implements Listener {
             }
             case "tempban" -> {
                 var expires = Instant.now().plusSeconds(hours * 3600L);
-                Bukkit.getBanList(BanList.Type.NAME).addBan(username, reason, java.util.Date.from(expires), "SpecxyMC");
+                ProfileBanList bans = Bukkit.getBanList(BanList.Type.PROFILE);
+                var profile = player != null ? player.getPlayerProfile() : Bukkit.createProfile(username);
+                bans.addBan(profile, reason, java.util.Date.from(expires), "SpecxyMC");
                 if (player != null) player.kick(Component.text(reason));
                 return "Temporary ban applied.";
             }
             case "permban" -> {
-                Bukkit.getBanList(BanList.Type.NAME).addBan(username, reason, null, "SpecxyMC");
+                ProfileBanList bans = Bukkit.getBanList(BanList.Type.PROFILE);
+                var profile = player != null ? player.getPlayerProfile() : Bukkit.createProfile(username);
+                bans.addBan(profile, reason, (java.util.Date) null, "SpecxyMC");
                 if (player != null) player.kick(Component.text(reason));
                 return "Permanent ban applied.";
             }
             case "unban" -> {
-                Bukkit.getBanList(BanList.Type.NAME).pardon(username);
+                ProfileBanList bans = Bukkit.getBanList(BanList.Type.PROFILE);
+                var profile = player != null ? player.getPlayerProfile() : Bukkit.createProfile(username);
+                bans.pardon(profile);
                 return "Ban removed.";
             }
             default -> { return "Unsupported player action."; }
