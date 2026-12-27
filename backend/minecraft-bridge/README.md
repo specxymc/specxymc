@@ -4,6 +4,10 @@ Small Java 21 Paper 1.21.4 plugin. It uses Paper APIs only (no NMS), performs ou
 
 ## Build
 
+### Option 1: GitHub Actions (Recommended — zero local setup)
+Every push modifying `backend/minecraft-bridge/` (or manual **Run workflow**) runs `.github/workflows/specxy-bridge.yml` on JDK 21 + Gradle 8.12 and uploads the compiled `specxy-bridge-1.0.0.jar` artifact (`specxy-bridge-jar`). Download it from the repository's **Actions** tab.
+
+### Option 2: Local build
 Install JDK 21 and Gradle 8.10 or newer, then run from this directory:
 
 ```sh
