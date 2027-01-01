@@ -1,100 +1,79 @@
-# Store, database, Razorpay, and player fulfillment workflow
+# Store Checkout Workflow
+
+This page describes the Store browser flow and its API boundary. It does not provide instructions for deploying or administering the API service.
 
 ## Components and trust boundaries
 
 ```text
 Player's browser
-  ├── Store React app
-  ├── Razorpay Checkout (provider UI)
-  └── HTTP requests ──> DatabaseServer API ──> SQLite test files
-                                 └───────────> Razorpay server API
+  ├── Store React application
+  ├── Razorpay Checkout UI
+  └── HTTPS requests ──> Store API ──> payment provider
 
-Minecraft server/player inventory: no integration is currently wired
+Minecraft inventory delivery: not integrated
 ```
 
-The Store browser collects input and displays UI. It is not authoritative for identity, prices, purchase limits, payment status, or fulfillment. Razorpay handles payment UI/provider processing; the DatabaseServer creates orders and verifies payment responses. Current SQLite `purchased_items` rows are not a live game inventory update.
+The browser collects input and renders the experience. The API must be authoritative for identity, product data, prices, limits, payment state, and fulfillment. The payment provider's browser callback is not proof of successful payment.
 
-## 1. Load and display the catalogue
+## 1. Catalogue
 
-1. Store startup loads public runtime origins and then mounts React.
-2. `HomePage` calls `GET /api/items` through `product.service.ts`.
-3. DatabaseServer reads item rows and returns catalogue objects; the frontend renders loading, error, categories, and product cards.
-4. Cards and product details show API-provided content and a client-side cart action.
+1. The app initializes its public runtime origins and mounts React.
+2. The catalogue requests `GET /api/items`.
+3. The API returns product data; the app renders categories, product cards, and detail views.
+4. Product artwork is served as public app assets. A product's `image` value is a public path, not a database binary.
 
-Catalogue assets are static Store files in `public/images/` and `public/assets/`. The `image` value in the item record is a public path, not a database binary.
+When the API is unavailable, the app displays its loading/error states rather than reading a local database.
 
-## 2. Select player, gift recipient, and cart
+## 2. Player, gift, and cart
 
-1. The player enters a username and selects Java or Bedrock. Java name/skin lookup is a visual convenience via external public services; it does not establish server membership or identity.
-2. Optional gift fields collect a recipient IGN and edition.
-3. Cart product snapshots and quantities live in the browser's in-memory Zustand store. The UI total is display-only and can be changed by a client.
+1. The player enters an IGN and selects Java or Bedrock.
+2. Optional gift fields provide a recipient IGN and edition.
+3. The cart stores product snapshots and quantities in browser memory.
+4. The displayed subtotal is a convenience only and can be modified by the browser.
 
-The test DatabaseServer later checks a player record and its `server_joined` flag. That local test flag should not be treated as cryptographic proof of a real player's identity or a live server join.
+Java name/skin previews use external public services and are visual only. They do not establish player identity or server membership.
 
 ## 3. Pre-checks and order creation
 
-When Pay is selected, the current browser flow:
+When the player starts checkout, the app:
 
-1. Requires a non-empty username/cart and an online browser.
-2. Calls `GET /api/players/verify/:ign` for the purchaser and, when provided, the gift recipient.
-3. Calls `POST /api/purchase-limits/check/:ign` with each item ID and quantity. For a gift, the browser checks against the recipient.
-4. Calls `POST /api/payments/orders` with purchaser IGN, edition, optional gift recipient, and each cart item's ID, name, **browser-provided price**, and quantity.
-5. The test server checks the purchaser's local `server_joined` record, cart presence, quantity range, and limit status; it totals the submitted prices, asks Razorpay to create an INR order, and stores the order/payment snapshot.
+1. Requests `GET /api/players/verify/:ign` for the purchaser and, for a gift, the recipient.
+2. Requests `POST /api/purchase-limits/check/:ign` with each product ID and quantity.
+3. Requests `POST /api/payments/orders` with purchaser IGN, edition, optional gift recipient, and item ID/name/price/quantity.
+4. Opens Razorpay Checkout with the API's returned order ID, amount, currency, and public key ID.
 
-Important current test limitations:
+The pre-check improves the user experience but does not authorize the final purchase. The API must repeat identity, recipient, product, price, availability, quantity, and limit checks while creating the order.
 
-- The order endpoint does not load products/prices from the Items database. A modified browser can submit a different price; do not use this API for real payments until it derives prices from the DB and rejects unknown items.
-- Recipient verification is done by the browser before order creation, but the order route itself does not independently verify the recipient.
-- The purchase-limit code parses a limited set of text formats; every product's limit must be checked against the exact supported server rules.
+**Current test API limitation:** order creation uses prices submitted by the browser rather than resolving authoritative values from the product catalog. Do not use this implementation for real-money purchases until fixed.
 
-## 4. Razorpay Checkout and verification
+## 4. Payment verification
 
-1. The Store loads the hosted Razorpay Checkout script and opens it with the server-created order ID, amount, currency, and public key ID.
-2. Razorpay Checkout returns the order ID, payment ID, and signature to the browser callback.
-3. The Store sends those values to `POST /api/payments/verify`. It must not decide payment success based only on a callback or a closed modal.
-4. The test DatabaseServer looks up the local order, verifies the HMAC signature with its server-side secret, fetches payment information from Razorpay, and checks order ID, amount, currency, and captured status.
-5. On a successful verification response, the browser clears the in-memory cart and navigates to the success page. On an error it displays an error; if the request times out, status can be ambiguous and must be reconciled before another payment attempt.
+1. Razorpay Checkout returns the provider order ID, payment ID, and signature to the browser.
+2. The app submits those values to `POST /api/payments/verify`.
+3. The API verifies the signature and confirms the payment with the provider using server-side credentials.
+4. The app navigates to `/order/success` and clears its in-memory cart only after a successful API response.
 
-Only the public Razorpay key ID belongs in browser settings. Database credentials, admin token, and Razorpay secret remain on the backend. The test app does not currently wire a webhook or a durable status-reconciliation screen/job.
+If the verification request fails or times out, payment status may be uncertain. Do not retry a charge based only on the browser state; reconcile the order with the API/provider first. The app currently has no durable order-history or status-reconciliation screen.
 
-## 5. What the current “inventory update” actually does
+## 5. Purchase records and fulfillment
 
-After provider verification, the current DatabaseServer:
+The test API may record a verified purchase or entitlement, but this app has no integration to issue ranks, keys, currency, claim blocks, or other items to a Minecraft player. A database row is not proof of game delivery.
 
-1. Updates the local payment row to `paid`.
-2. Selects `gift_recipient` when present, otherwise the purchaser IGN.
-3. Requires that target to have a local player row with `server_joined = 1`.
-4. Inserts one `purchased_items` row per order line with target IGN, item ID, quantity, payment ID, and timestamp. The special `claim-land-block` item is recorded as `quantity * 1000`.
+A production fulfillment design should:
 
-This is a purchase/entitlement ledger in the test Players database. It **does not** give the player a rank/key, add shards/claim blocks to a Minecraft account balance, or update an actual player inventory. There is no player-browser-to-store inventory protocol in this repository. A production fulfillment path still needs an authenticated server/plugin API or queue consumer, safe player identity binding, idempotency by payment/order, delivery retry/reconciliation, and durable success/failure status.
+- Bind a verified account to a Minecraft identity.
+- Process provider events and fulfillment idempotently.
+- Record payment and delivery statuses separately.
+- Retry and reconcile failed or ambiguous delivery.
+- Expose fulfillment only through an authenticated server-side integration.
 
-There is also a correctness gap in the current test order: the payment is marked `paid` before recipient validation and entitlement inserts. If the recipient is invalid or a write fails, the provider can have captured money while there is no corresponding entitlement; the endpoint is not a transaction. The payment's already-paid retry path can return success without repairing missing rows. Production must validate all targets before capture/fulfillment, make payment state and fulfillment writes atomic/idempotent where possible, and reconcile provider state.
+The current test API also has a failure window between marking payment paid and writing all purchase records. Production processing must be transactional where possible and have recovery/reconciliation for partial failures.
 
-## 6. Purchase limits
+## Security requirements
 
-The test API checks a product's configured `purchase_limit` against the player's existing `purchased_items` rows for a calendar month or Monday-based week where the limit string is recognized. It also has item-specific units for `claim-land-block`. Limits are checked in the preflight request and again when creating the order; the final check must be performed server-side using authoritative item configuration and the true delivery target.
+- Keep database credentials, API admin tokens, and payment-provider secrets out of the browser bundle and public runtime JSON.
+- Enforce authorization and product/price checks in the API; client-side checks are never sufficient.
+- Use HTTPS, restricted CORS, rate limits, server-side secret storage, and audit records.
+- Verify provider signatures/webhooks and reconcile payment state before retrying uncertain requests.
 
-Do not use the frontend label, frontend total, or client-preflight result as the final authorization decision.
-
-## 7. Add or remove a product from the items database
-
-For a local test instance:
-
-1. Start the DatabaseServer and open its `/dbadmin` page, or call its protected admin item API from a trusted local/admin environment.
-2. To add, send `POST /api/admin/items` with a unique ID, name, category, numeric price, description, feature/include arrays, optional image/badge, and purchase-limit text.
-3. To edit, send `PATCH /api/admin/items/:id` with only the fields to change.
-4. To remove, send `DELETE /api/admin/items/:id`. Before removing a historical item, consider existing payment and purchase references; production should generally archive/disable items instead.
-5. Add artwork under `apps/store/public/images/` if needed and set the item's `image` to its public path. Reload the Store to fetch the changed catalogue.
-
-These admin routes require a bearer admin token on the server. Keep that token out of the browser and source control. The `ItemsCatalog.mjs` seed command replaces the entire item table with the script's hard-coded list; it is not an incremental add/remove operation. See [Database.md](Database.md) for the schema and endpoint details.
-
-## Production checklist
-
-- Deploy a reachable HTTPS API, not a publicly exposed local test server.
-- Validate authenticated player identity and recipient authorization server-side.
-- Load product prices/status from the database and enforce quantity/limits on the backend.
-- Use trusted admin roles, strict CORS, rate limits, secure secret storage, and audit records.
-- Verify Razorpay responses and signed webhooks; make orders, payment state, and fulfillment idempotent and reconcile ambiguous outcomes.
-- Connect to the game server through an authenticated, retryable fulfillment mechanism and record delivery status separately from payment status.
-- Back up/migrate the production database and define handling for refunds, chargebacks, duplicate events, and failed delivery.
-- Keep local `.env*` files, database/user/payment data, and secrets out of the app repository.
+For request and response details, see the [API contract](Database.md).

@@ -1,73 +1,69 @@
-# Store frontend and backend boundary
+# Store Frontend
 
-## What this app is
+## Overview
 
-`apps/store/` is the SPECXY Store browser client, built with React, TypeScript, Vite, React Router, Zustand, and Tailwind CSS. It renders the storefront and calls the separate root-level `DatabaseServer/` Express API for catalogue, player, purchase-limit, and payment operations.
+`apps/store/` is the SPECXY Store browser client, built with React, TypeScript, Vite, React Router, Zustand, and Tailwind CSS. It renders the storefront and sends catalogue, player, limit, and payment requests to a separate API service.
 
-There is **no Store backend in this directory**. In the current repository, `DatabaseServer/` is a local test server backed by SQL.js/SQLite. A production deployment needs a properly hosted and secured backend; the frontend must never connect directly to a database file or hold database/payment-provider secrets.
+The frontend does not contain a backend, durable account system, or direct database connection. Browser state and client-side guards are not security controls.
 
-## Frontend responsibilities
+## Responsibilities
 
-- Render the landing/store page, product details, cart, checkout, support, legal placeholders, and order/profile placeholder routes.
-- Fetch catalogue data from `GET /api/items` and display item name, category, price, description, features, included items, image, badge, and purchase-limit label.
-- Keep cart lines and the displayed total in an in-memory Zustand store. Cart contents are not durable across reloads.
-- Collect a Minecraft username, edition, and optional gift recipient. Java player-name/skin previews use public third-party services; that preview is not server authentication.
-- Call the DatabaseServer to verify recorded players and purchase limits, request a payment order, and submit Razorpay's browser callback values for server verification.
-- Display a success route only when the payment verification request returns success, then clear the in-memory cart.
+- Render the catalogue, product details, cart, checkout, payment result, and supporting pages.
+- Fetch product data and show loading, error, category, and product states.
+- Maintain cart lines and the displayed subtotal in an in-memory Zustand store.
+- Collect player edition and optional gift information.
+- Request player and purchase-limit checks, create a payment order, and submit the payment response for server verification.
+- Display success only after a positive API verification response.
 
-The `authStore` and login/profile pages are test UI state only. The login button accepts a typed name without authenticating it against a service. Registration, order history, and order details are placeholders; the `ProtectedRoute` gate is only a client-side UI check.
+The authentication store and account pages are test UI. Login/profile behavior is not backed by a real identity service; registration, order history, and order details are placeholders. Java player/skin imagery uses public third-party endpoints and does not authenticate a player.
 
-## Main routes
+## Routes
 
-| Route | Current purpose |
+| Route | Purpose |
 |---|---|
-| `/` | Landing page and catalogue |
+| `/` | Store landing page and catalogue |
 | `/store` | Store alias that currently renders the landing page |
-| `/product/:productId` | Fetches catalogue items and renders one matching product |
+| `/product/:productId` | Product detail |
 | `/cart` | Cart contents and displayed subtotal |
-| `/checkout` | Player/gift fields, checks, and Razorpay test checkout |
-| `/order/success`, `/order/failed` | Payment result UI; success copy explicitly says no in-game delivery occurred |
-| `/login`, `/register`, `/profile` | Test login, registration placeholder, and test profile |
-| `/orders`, `/orders/:orderId` | Protected placeholder pages; no order API is currently wired |
-| `/terms`, `/privacy`, `/support` | Legal placeholders and support-policy UI |
+| `/checkout` | Player/gift inputs and Razorpay Checkout |
+| `/order/success`, `/order/failed` | Payment result pages |
+| `/login`, `/register`, `/profile` | Test account UI and placeholders |
+| `/orders`, `/orders/:orderId` | Protected placeholder pages; no order API is wired |
+| `/terms`, `/privacy`, `/support` | Legal placeholders and support information |
 
-`AppRouter.tsx` defines these paths. `StoreLayout` supplies the navbar, cart drawer, scroll bar, toast, and click sound around the route content.
+Routes are defined in `src/routes/AppRouter.tsx`. `StoreLayout` provides the shared navigation, cart drawer, toast, scroll progress, and sound behavior.
 
-## Catalogue and cart behavior
+## Catalogue and cart
 
-`features/products/product.service.ts` requests `${databaseServerUrl}/api/items` without caching. `fetchProduct` currently fetches the complete list and searches by ID in the browser. The landing page groups/filter items as `All`, `Ranks`, `Keys`, and `Game Items`; the detail route and product cards use the typed catalogue shape.
+`src/features/products/product.service.ts` fetches the product list from `GET /api/items`. The landing page groups products into All, Ranks, Keys, and Game Items. Product details currently use the fetched list and select an item by ID.
 
-The Zustand cart stores the complete product snapshot and quantity in browser memory. Its total is for presentation only. The current checkout submits item IDs, names, prices, and quantities to the test API; as documented in [Database.md](Database.md), the test backend currently trusts the submitted prices when creating an order. This must be corrected before any real-money deployment: prices and item availability must be looked up and validated server-side.
+The cart stores product snapshots and quantities in browser memory. Its subtotal is for display only; the API must independently resolve product data, price, availability, and permitted quantities when creating an order.
 
-## Checkout API calls
+## Checkout integration
 
-The checkout calls the configured DatabaseServer API:
+The checkout page currently performs these calls:
 
-1. `GET /players/verify/:ign` for the purchaser, and for a non-empty gift recipient.
-2. `POST /purchase-limits/check/:ign` with item IDs and quantities.
-3. `POST /payments/orders` with purchaser/edition, optional recipient, and cart lines.
-4. Opens Razorpay Checkout in the browser using the order response's key ID, amount, currency, and order ID.
-5. On Razorpay's handler, `POST /payments/verify` with the Razorpay order ID, payment ID, and signature.
+1. `GET /api/players/verify/:ign` for the purchaser and, when present, the gift recipient.
+2. `POST /api/purchase-limits/check/:ign` with product IDs and quantities.
+3. `POST /api/payments/orders` with player details and cart lines.
+4. Opens Razorpay Checkout using the returned order information.
+5. `POST /api/payments/verify` with the provider order ID, payment ID, and signature.
 
-The frontend treats the last API response—not the modal callback alone—as the signal to navigate to `/order/success`. A network interruption can leave payment status uncertain; do not make a new charge attempt until the backend/provider status is reconciled.
+The app clears its cart and navigates to the success route only after the verification request succeeds. If a request fails after a payment attempt, status may be uncertain; reconcile with the API/provider before retrying.
+
+The current test API accepts browser-submitted item prices and has no live Minecraft fulfillment integration. These are production blockers; see the [API contract](Database.md) and [checkout workflow](workflow.md).
 
 ## Runtime configuration
 
-At startup `main.tsx` awaits `initializeRuntimeConfig()` before mounting the app. `utils/constants.ts` starts with:
+`src/main.tsx` awaits runtime configuration before mounting React. `src/utils/constants.ts`:
 
-- `VITE_DATABASE_SERVER_URL`, or the local test default `http://127.0.0.1:3001`;
-- a local fallback Home origin.
+1. Starts with the `VITE_DATABASE_SERVER_URL` fallback, or a loopback development fallback.
+2. Fetches `/TestRunServerURLs.json` without caching.
+3. Uses non-empty `databaseServerUrl` and `homeServerUrl` values from the file when available.
+4. Appends `/api` to the configured database origin for API calls.
 
-It then tries to load `public/TestRunServerURLs.json`. Valid non-empty `databaseServerUrl` and `homeServerUrl` entries override those defaults. The DatabaseServer origin is combined with `/api` by the caller. The file is public static content; use only public origins in it. A deployed browser cannot reach a developer's `127.0.0.1`; set a reachable HTTPS API origin when deploying.
+The JSON file and all `VITE_*` values are public to browser users. Configure only public service origins and a public payment key ID there. Keep database credentials, admin tokens, and payment secrets in the API service. Production browsers must use reachable HTTPS service origins; `localhost` in a deployed browser refers to the visitor's device.
 
-The Razorpay checkout script is loaded from Razorpay's hosted URL. Checkout uses the `keyId` returned by order creation, with `VITE_RAZORPAY_KEY_ID` as a fallback. Only a public key ID can be exposed in a browser. The Razorpay key secret, admin token, and database connection credentials must remain server-side.
+## Production boundary
 
-## Test limitations and production boundary
-
-- No standalone backend, server session, real user authentication, or persistent cart exists in this app.
-- The database origin is public client configuration; CORS is not an authorization mechanism.
-- Test order creation accepts client-supplied prices instead of deriving all order lines from the database.
-- A successful test payment writes rows to the test `purchased_items` table. There is no Minecraft plugin/API delivery in this app or in the current DatabaseServer flow.
-- Order history, cancellation/reconciliation UX, webhook handling, and production account flows are not implemented here.
-
-Before production, use HTTPS and authenticated server sessions, enforce product and price validation on the backend, lock down CORS/admin authorization, make payment fulfillment idempotent and transactional, add verified webhooks/reconciliation, and connect an authenticated fulfillment service to the game server. Do not treat a frontend success route or a database entitlement row as proof that an in-game inventory was updated.
+Before production use, the separate API must provide authenticated player identity, recipient authorization, server-owned prices and availability, authoritative purchase-limit enforcement, secure provider verification, idempotent payment/fulfillment processing, and reconciliation for uncertain outcomes. A successful Store result page or API purchase record is not proof of in-game delivery.

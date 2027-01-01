@@ -1,16 +1,20 @@
-# SPECXY Store app
+# SPECXY Store
 
-This directory contains the Store browser application and its app-specific documentation. The application is a React 18, TypeScript, and Vite frontend; it does not contain a standalone Store backend. In the current local test setup, it communicates with the separate, root-level `DatabaseServer/` API.
+The SPECXY Store is a React, TypeScript, and Vite browser application for browsing Minecraft server products and starting a checkout flow. It is scoped to the Store frontend; the API service, database, and game-server fulfillment systems are separate services.
 
-## Run locally
+## Features
 
-Prerequisites: Node.js and npm. Start the local DatabaseServer in a separate terminal before testing catalogue or checkout behavior.
+- Product catalogue, category navigation, and product details.
+- Cart and checkout interfaces with player and optional gift-recipient fields.
+- Runtime configuration for the public API and Home application origins.
+- Razorpay Checkout integration with payment verification delegated to the API.
+- Responsive layouts, public product artwork, and application navigation.
 
-```powershell
-cd DatabaseServer
-npm install
-npm run db:server
-```
+Account, profile, and order-history screens are currently test UI/placeholders. A successful payment response records a test purchase through the API; this app does not deliver products to a live Minecraft inventory.
+
+## Development
+
+Requirements: Node.js and npm. Configure the public API origin for the environment before testing features that need catalogue or checkout data.
 
 ```powershell
 cd apps/store
@@ -18,88 +22,57 @@ npm install
 npm run dev
 ```
 
-The Vite development server uses port `5173`. Run `npm run build` for the TypeScript/Vite production build and `npm run lint` for ESLint.
+The Vite development server is available at `http://localhost:5173` by default. The application expects a separate API service implementing the [API contract](docs/Database.md); this repository directory does not provide or start that service.
 
-The API origin defaults to `http://127.0.0.1:3001` and can be set with `VITE_DATABASE_SERVER_URL`. At startup, the app also attempts to read `public/TestRunServerURLs.json`; its public `databaseServerUrl` and `homeServerUrl` values override the corresponding defaults when valid. These are public browser settings, not secret storage. Razorpay's browser key ID can be supplied as `VITE_RAZORPAY_KEY_ID`; never put a Razorpay secret or database credential in a `VITE_*` setting.
+## Configuration
 
-The local checkout UI is explicitly a test flow. The browser sends the cart, player/gift details, and payment response to the DatabaseServer; the server must be treated as the authority for payment verification. See the workflow doc for limitations in the current test implementation, including the absence of live in-game delivery.
+The app reads public runtime origins from `public/TestRunServerURLs.json`:
 
-## Folder and file guide
+```json
+{
+  "databaseServerUrl": "https://api.example.com",
+  "homeServerUrl": "https://www.example.com"
+}
+```
 
-Generated `node_modules/`, `dist/`, caches, and TypeScript build metadata are omitted from this guide; they are not source-of-truth files.
+Replace the example origins with the public origins for the target environment. The Store appends `/api` to `databaseServerUrl`; do not include `/api` in the configured origin. These values are fetched by the browser and must not contain credentials, private admin tokens, or payment-provider secrets.
+
+Build-time browser settings may also be supplied with `VITE_DATABASE_SERVER_URL` and `VITE_RAZORPAY_KEY_ID`. Every `VITE_*` value is public once bundled. The Razorpay secret and database credentials belong only in the API service.
+
+## Available scripts
+
+| Command | Purpose |
+|---|---|
+| `npm run dev` | Start the Vite development server |
+| `npm run build` | Run TypeScript project builds and create the Vite test-mode bundle |
+| `npm run lint` | Run ESLint |
+| `npm run preview:test` | Preview the test-mode bundle |
+| `npm run preview` | Preview a Vite build |
+
+## Source layout
 
 ```text
 apps/store/
-├── docs/                         Store-specific integration and workflow docs
-│   ├── README.md                 Documentation index and short scope summary
-│   ├── Store.md                  Frontend architecture, routes, state, and API use
-│   ├── Database.md               Database connection and data contract
-│   └── workflow.md               End-to-end purchase and product-admin workflow
-├── public/                       Static files copied to the built site
-│   ├── assets/                   Fonts, images, and desktop/mobile hero videos
-│   ├── icons/                    Reserved location for public icon assets
-│   ├── images/                   Product, rank, and crate artwork
-│   ├── favicon.ico               Browser favicon
-│   ├── favicon.png               PNG favicon
-│   ├── manifest.json             Web-app manifest
-│   └── TestRunServerURLs.json    Public test runtime origins; never put secrets here
-├── .gitignore                    App-level protection for env files and generated output
-├── src/
-│   ├── components/
-│   │   ├── cart/CartDrawer.tsx   Slide-out cart, quantity controls, and subtotal
-│   │   ├── layout/Navbar.tsx     Navigation, online count, and cart button
-│   │   ├── layout/StoreLayout.tsx Shared page shell, cart drawer, toast, and sound
-│   │   ├── product/ProductCard.tsx Catalogue card and product-detail dialog
-│   │   └── ui/ScrollProgressBar.tsx Scroll-position progress UI
-│   ├── features/products/product.service.ts Reads catalogue items from the API
-│   ├── pages/
-│   │   ├── AuthPages.tsx         Test login/profile UI and registration placeholder
-│   │   ├── CartPage.tsx          Full cart page
-│   │   ├── CheckoutPage.tsx      Player/gift inputs and Razorpay test checkout
-│   │   ├── HomePage.tsx          Store landing page, player preview, and catalogue
-│   │   ├── LegalPages.tsx        Terms/privacy placeholders, support, and 404
-│   │   ├── OrderPages.tsx        Payment result and placeholder order-history pages
-│   │   ├── ProductPage.tsx       Product detail route
-│   │   └── StorePage.tsx         Store route, currently reusing HomePage
-│   ├── routes/
-│   │   ├── AppRouter.tsx         Route table and page layout wiring
-│   │   └── ProtectedRoute.tsx    Client-side test auth gate for profile/orders
-│   ├── store/
-│   │   ├── authStore.ts          In-memory test user state
-│   │   ├── cartStore.ts          In-memory cart, quantities, and displayed total
-│   │   └── uiStore.ts            Cart drawer and toast state
-│   ├── styles/
-│   │   ├── animations.css        Store animation definitions
-│   │   └── globals.css           Global styles, Tailwind layers, and theme rules
-│   ├── types/
-│   │   ├── api.types.ts          Generic API response type
-│   │   ├── order.types.ts        Order and order-item frontend types
-│   │   ├── payment.types.ts      Test payment frontend type
-│   │   ├── product.types.ts      Catalogue item and category types
-│   │   └── user.types.ts         Store user/player form type
-│   ├── utils/
-│   │   ├── constants.ts          API/home origins and runtime config loading
-│   │   ├── formatPrice.ts        Store currency formatting
-│   │   └── sound.ts              Global UI click sound registration
-│   ├── App.tsx                   Scroll/hash behavior and route entry
-│   ├── main.tsx                  Runtime config initialization and React mount
-│   └── vite-env.d.ts             Vite environment type declarations
-├── .env.example                  Safe local environment-variable name template
-├── eslint.config.js              ESLint configuration
-├── index.html                    Vite HTML entry document
-├── package-lock.json             Locked npm dependency graph
-├── package.json                  Dependencies and development/build scripts
-├── postcss.config.js             PostCSS plugin configuration
-├── tailwind.config.js            Tailwind theme and content configuration
-├── tsconfig.app.json             TypeScript application compiler settings
-├── tsconfig.json                 TypeScript project references
-└── vite.config.ts                Vite React plugin and development server settings
+├── docs/             Store architecture, API contract, and workflow guides
+├── public/           Static assets and public runtime URL configuration
+└── src/
+    ├── components/   Shared layout, product, cart, and UI components
+    ├── features/     Product API service and feature logic
+    ├── pages/        Store, cart, checkout, account, and result pages
+    ├── routes/       Client-side route definitions and UI guards
+    ├── store/        Zustand cart, user, and UI state
+    ├── styles/       Global and animation styles
+    ├── types/        Frontend API, product, order, payment, and user types
+    └── utils/        Runtime configuration and shared browser utilities
 ```
 
-## Detailed documentation
+## Documentation
 
-For details, visit [Store.md](docs/Store.md) for the frontend and backend boundary, [Database.md](docs/Database.md) for database connectivity and data exchanged, and [workflow.md](docs/workflow.md) for validation, payment, entitlement, and product-management flows.
+- [Documentation index](docs/README.md)
+- [Frontend architecture and boundaries](docs/Store.md)
+- [API contract and data requirements](docs/Database.md)
+- [Checkout and payment workflow](docs/workflow.md)
 
-## Before publishing
+## Production considerations
 
-The root `.gitignore` excludes environment files, dependencies, build output, and the local `DatabaseServer/` directory; it explicitly permits `.env.example` templates. Keep real `.env*` files, API keys, database files, and user/payment data out of commits. Public configuration and `VITE_*` values are shipped to browsers and must never contain secrets. Review `git status --short` and `git check-ignore` before staging.
+The API must independently authenticate players, authorize recipients, enforce product availability and prices, validate purchase limits, verify provider payments, and safely process fulfillment. Browser state and client-side checks are not authoritative. The current test API accepts browser-submitted prices and does not deliver items in-game; resolve these limitations before handling production payments.
