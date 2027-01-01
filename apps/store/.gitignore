@@ -1,0 +1,12 @@
+# Local environment values; keep the safe template available.
+.env
+.env.*
+!.env.example
+
+# Dependencies, generated output, and local tooling state.
+node_modules/
+dist/
+coverage/
+.vite/
+*.tsbuildinfo
+.eslintcache
